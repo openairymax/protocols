@@ -80,17 +80,11 @@ static int mcp_v1_build_initialize_response(mcp_v1_context_t *ctx, char **respon
     return 0;
 }
 
-int mcp_v1_route_request(mcp_v1_context_t *ctx, const char *method, const char *params_json,
-                         char **response_json)
+/* 方法分派；*handled 置 0 表示未命中任何方法（由入口统一回 Method not found）。 */
+static int mcp_v1_dispatch(mcp_v1_context_t *ctx, const char *method, const char *params_json,
+                           char **response_json, int *handled)
 {
-    if (!ctx || !method || !response_json) {
-        airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_v1_route_request: failed");
-        return AIRY_ERR_UNKNOWN;
-    }
-
-    ctx->request_counter++;
-
+    *handled = 1;
     if (strcmp(method, "tools/list") == 0) {
         return mcp_v1_handle_tools_list(ctx, response_json);
     } else if (strcmp(method, "tools/call") == 0) {
@@ -119,6 +113,25 @@ int mcp_v1_route_request(mcp_v1_context_t *ctx, const char *method, const char *
     } else if (strcmp(method, "initialize") == 0) {
         return mcp_v1_build_initialize_response(ctx, response_json);
     }
+    *handled = 0;
+    return AIRY_ERR_UNKNOWN;
+}
+
+int mcp_v1_route_request(mcp_v1_context_t *ctx, const char *method, const char *params_json,
+                         char **response_json)
+{
+    if (!ctx || !method || !response_json) {
+        airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
+                         "mcp_v1_route_request: failed");
+        return AIRY_ERR_UNKNOWN;
+    }
+
+    ctx->request_counter++;
+
+    int handled = 0;
+    int rc = mcp_v1_dispatch(ctx, method, params_json, response_json, &handled);
+    if (handled)
+        return rc;
 
     *response_json = AIRY_STRDUP("{\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}");
     AIRY_LOG_WARN("method not found in route_request: method=%s, request_counter=%llu", method,
