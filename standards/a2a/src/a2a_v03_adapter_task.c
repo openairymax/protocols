@@ -250,8 +250,8 @@ int a2a_v03_stream_task(a2a_handle_t handle, const a2a_task_request_internal_t *
 
     a2a_task_state_t new_state = A2A_TASK_WORKING;
     char *handler_output = NULL;
-    int hrc = adapter->task_handler(adapter, &task, &new_state, &handler_output,
-                                    adapter->task_handler_user_data);
+    int hrc = adapter->task_handler((a2a_v03_context_t *)adapter, &task, &new_state,
+                                    &handler_output, adapter->task_handler_user_data);
 
     /* 只有处理器真报 COMPLETED 才宣告完成；其余终态如实回传，处理器出错
      * 一律按失败收口，绝不把中间态升级成完成。 */
