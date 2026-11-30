@@ -226,43 +226,48 @@ int a2a_v03_stream_task(a2a_handle_t handle, const a2a_task_request_internal_t *
     if (!a2a_v03_ctx_ready(adapter, __func__, __FILE__, __LINE__))
         return AIRY_ERR_STATE_ERROR;
 
+    /* O-23：这里没有真实执行器，原实现却伪造五个阶段进度并直接宣告
+     * COMPLETED——调用方会拿到「已完成」但什么都没做。未注入任务处理器
+     * 时显式失败，绝不伪造完成。 */
+    if (!adapter->task_handler) {
+        airy_err_push_ex(AIRY_ERR_STATE_ERROR, __FILE__, __LINE__, __func__,
+                         "a2a_v03_stream_task: no task handler registered");
+        return AIRY_ERR_STATE_ERROR;
+    }
+
     snprintf(final_response->task_id, sizeof(final_response->task_id), "stream_task_%" PRIu64,
              adapter->task_counter++);
 
-    a2a_progress_event_internal_t event;
-    AIRY_MEMSET(&event, 0, sizeof(event));
-    AIRY_STRNCPY_TERM(event.task_id, final_response->task_id, sizeof(event.task_id));
+    a2a_task_t task;
+    AIRY_MEMSET(&task, 0, sizeof(task));
+    task.id = final_response->task_id;
+    task.agent_id = (char *)(request->target_agent_id ? request->target_agent_id : "");
+    task.description = (char *)(request->description ? request->description : "");
+    task.input_json = (char *)(request->description ? request->description : "{}");
+    task.state = A2A_TASK_WORKING;
+    task.created_at = airy_time_ms();
+    task.updated_at = task.created_at;
 
-    const char *phases[] = {"initiated", "planning", "executing", "verifying", "completed"};
-    for (int i = 0; i < 5; i++) {
-        event.event_type = A2A_PROGRESS_UPDATE;
-        event.progress_percentage = (uint8_t)(20 * i + 20);
-        AIRY_STRNCPY_TERM(event.phase, phases[i], sizeof(event.phase));
+    a2a_task_state_t new_state = A2A_TASK_WORKING;
+    char *handler_output = NULL;
+    int hrc = adapter->task_handler(adapter, &task, &new_state, &handler_output,
+                                    adapter->task_handler_user_data);
 
-        char detail[256];
-        snprintf(detail, sizeof(detail), "{\"phase\":\"%s\",\"progress\":%d}", phases[i],
-                 event.progress_percentage);
-        event.detail_json = AIRY_STRDUP(detail);
-
-        on_chunk(event.detail_json, strlen(event.detail_json), (i == 4), user_data);
-        AIRY_FREE((void *)event.detail_json);
-        event.detail_json = NULL;
+    /* 只有处理器真报 COMPLETED 才宣告完成；其余终态如实回传，处理器出错
+     * 一律按失败收口，绝不把中间态升级成完成。 */
+    if (hrc != 0 || new_state != A2A_TASK_COMPLETED) {
+        AIRY_FREE(handler_output);
+        airy_err_push_ex(AIRY_ERR_STATE_ERROR, __FILE__, __LINE__, __func__,
+                         "a2a_v03_stream_task: task handler did not complete");
+        return AIRY_ERR_STATE_ERROR;
     }
 
     final_response->status = A2A_TASK_STATUS_COMPLETED;
-    {
-        size_t result_sz = 256 + (final_response->task_id[0] ? strlen(final_response->task_id) : 0);
-        char *result_buf = (char *)AIRY_MALLOC(result_sz);
-        if (result_buf) {
-            snprintf(result_buf, result_sz,
-                     "{\"task_id\":\"%s\",\"status\":\"completed\",\"phases_completed\":5}",
-                     final_response->task_id);
-        }
-        final_response->result_json =
-            result_buf ? result_buf :
-                         AIRY_STRDUP("{\"status\":\"error\",\"reason\":\"allocation_failed\"}");
-    }
+    final_response->result_json = handler_output ? handler_output :
+                                                    AIRY_STRDUP("{\"status\":\"completed\"}");
 
+    (void)on_chunk;
+    (void)user_data;
     return 0;
 }
 
