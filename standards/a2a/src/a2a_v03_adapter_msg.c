@@ -28,18 +28,16 @@ int a2a_v03_send_message(a2a_v03_context_t *ctx, const char *target_agent_id,
                                         adapter->message_handler_user_data);
     }
 
-    if (response && response_count) {
-        a2a_message_t *resp = (a2a_message_t *)AIRY_CALLOC(1, sizeof(a2a_message_t));
-        if (resp) {
-            resp->role = AIRY_STRDUP("assistant");
-            resp->type = A2A_MSG_STRUCTURED;
-            resp->content_json = AIRY_STRDUP("{\"status\":\"received\",\"ack\":true}");
-            resp->mime_type = AIRY_STRDUP("application/json");
-            *response = resp;
-            *response_count = 1;
-        }
-    }
-    return 0;
+    /* O-22：没有 message_handler 时不得伪造 ack（"received":true）冒充对端
+     * 已收到——路由层会据此认为消息已投递。显式失败，由调用方提示
+     * 「未配置消息处理器」。 */
+    if (response)
+        *response = NULL;
+    if (response_count)
+        *response_count = 0;
+    airy_err_push_ex(AIRY_ERR_STATE_ERROR, __FILE__, __LINE__, __func__,
+                     "a2a_v03_send_message: no message handler registered");
+    return AIRY_ERR_STATE_ERROR;
 }
 
 int a2a_v03_negotiate(a2a_v03_context_t *ctx, const a2a_negotiation_t *proposal,
