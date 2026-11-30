@@ -89,6 +89,15 @@ int a2a_adapter_connect_cb(void *c, const char *e)
         return AIRY_ERR_UNKNOWN;
     }
     struct a2a_v03_adapter_s *adapter = (struct a2a_v03_adapter_s *)c;
+    /* O-24：没有注册传输层就置 connected 只是自欺——后续 send 必然
+     * ENOTCONN，且守护会误以为握手完成。此处 fail-closed，要求调用方
+     * 先 a2a_v03_set_transport() 再 connect。 */
+    if (!adapter->transport_write) {
+        AIRY_LOG_WARN("a2a_adapter_connect_cb: no transport registered, refuse");
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "a2a_adapter_connect_cb: transport not set");
+        return AIRY_ENOTCONN;
+    }
     adapter->connected = true;
     AIRY_LOG_DEBUG("a2a_adapter_connect_cb: connected to %s", e ? e : "(unknown)");
     (void)e;
