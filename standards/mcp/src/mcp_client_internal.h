@@ -31,7 +31,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* MSVC 无 <strings.h>（C1083）；strcasecmp 由 logging.h→compat.h 映射 */
+#if !defined(_WIN32)
 #include <strings.h>
+#endif
 #include <time.h>
 
 #ifndef _WIN32

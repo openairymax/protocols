@@ -98,7 +98,7 @@ static uint32_t vendor_json_u32(const char *json, const char *path, uint32_t def
     if (airy_json_key_find(json, path, &v, &len) != AIRY_JSON_OK || !v || len == 0u ||
         len >= sizeof(buf))
         return def;
-    memcpy(buf, v, len);
+    AIRY_MEMCPY(buf, v, len);
     buf[len] = '\0';
     if (!isdigit((unsigned char)buf[0]))
         return def;
@@ -183,7 +183,7 @@ static void vendor_parse_aliases(const char *json, char *dst, size_t cap)
             break;
         if (used > 0u)
             dst[used++] = ',';
-        memcpy(dst + used, v + 1, n);
+        AIRY_MEMCPY(dst + used, v + 1, n);
         used += n;
         dst[used] = '\0';
     }
@@ -241,7 +241,7 @@ static int vendor_load_file(const char *path)
     }
 
     p = &g_vendor_policies[g_vendor_count];
-    memset(p, 0, sizeof(*p));
+    AIRY_MEMSET(p, 0, sizeof(*p));
     snprintf(p->id, sizeof(p->id), "%s", id);
     vendor_json_str(json, "kind", p->kind, sizeof(p->kind), NULL);
     if (!vendor_json_str(json, "protocol.name", p->protocol_name,
@@ -388,7 +388,7 @@ const airy_vendor_policy_t *airy_vendor_policy_find(const char *name)
                 tok++;
             len = (size_t)(tok - start);
             if (len > 0u && len < sizeof(item)) {
-                memcpy(item, start, len);
+                AIRY_MEMCPY(item, start, len);
                 item[len] = '\0';
                 if (vendor_eq_ci(item, name))
                     return p;
@@ -411,6 +411,6 @@ int airy_vendor_policy_has_capability(const airy_vendor_policy_t *policy,
 
 void airy_vendor_policy_reset(void)
 {
-    memset(g_vendor_policies, 0, sizeof(g_vendor_policies));
+    AIRY_MEMSET(g_vendor_policies, 0, sizeof(g_vendor_policies));
     g_vendor_count = 0;
 }
