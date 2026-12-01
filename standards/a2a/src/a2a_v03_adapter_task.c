@@ -181,32 +181,13 @@ int a2a_v03_achieve_consensus(a2a_handle_t handle, const a2a_consensus_request_i
 
     AIRY_MEMSET(out_result, 0, sizeof(*out_result));
 
-    size_t agree_count = 0;
-    for (int i = 0; i < request->num_participants; i++) {
-        if (i % 3 != 0) {
-            out_result->agreements[i] = true;
-            agree_count++;
-        } else {
-            out_result->agreements[i] = false;
-        }
-    }
-
-    out_result->total_participants = request->num_participants;
-    out_result->agree_count = agree_count;
-
-    float threshold = request->consensus_threshold > 0 ? request->consensus_threshold : 0.67f;
-    float ratio = (float)agree_count / (float)request->num_participants;
-
-    if (ratio >= threshold) {
-        out_result->consensus_reached = true;
-        out_result->consensus_type = A2A_CONSENSUS_MAJORITY;
-    } else {
-        out_result->consensus_reached = false;
-        out_result->consensus_type = A2A_CONSENSUS_NONE;
-    }
-
-    out_result->rounds_completed = 1;
-    return 0;
+    /* O-23：本函数没有任何真实投票来源——原实现用 i % 3 生成 agreements[]
+     * 并据此宣告共识，纯属伪造。v0.3 适配器不采集参与者投票，因此在
+     * 拿到真实投票/协商结果之前显式失败，绝不输出编造的共识结论。 */
+    (void)adapter;
+    airy_err_push_ex(AIRY_ERR_NOT_IMPLEMENTED, __FILE__, __LINE__, __func__,
+                     "a2a_v03_achieve_consensus: no vote source; consensus not computed");
+    return AIRY_ERR_NOT_IMPLEMENTED;
 }
 
 /* ============================================================================
