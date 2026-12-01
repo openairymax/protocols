@@ -330,4 +330,18 @@ if(BUILD_TESTS AND NOT WIN32)
         target_link_libraries(test_protocol_detect PRIVATE pthread)
     endif()
     add_test(NAME test_protocol_detect COMMAND test_protocol_detect)
+
+    # 厂商清单注册面（g48 R6：加载/字段固化/重复 id 去重/多路查询/能力位）。
+    # protocol_vendor_policy.h 位于 catalog/include（内部头不外扬），
+    # 公共 include 列表未含，此处单独补路径。
+    add_executable(test_vendor_policy tests/test_vendor_policy.c)
+    target_compile_definitions(test_vendor_policy PRIVATE AIRY_COMPLIANCE_IMPL)
+    target_include_directories(test_vendor_policy PRIVATE
+        ${PROTOCOL_TEST_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/catalog/include)
+    target_link_libraries(test_vendor_policy PRIVATE airy_protocols airy_common svc_common airy_platform_libs)
+    if(UNIX)
+        target_link_libraries(test_vendor_policy PRIVATE pthread)
+    endif()
+    add_test(NAME test_vendor_policy COMMAND test_vendor_policy)
 endif()
