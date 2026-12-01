@@ -17,6 +17,7 @@
 #include "protocol_catalog.h"
 
 #include "protocol_vendor_ids.h"
+#include "protocol_vendor_policy.h"
 
 #include "types.h"
 
@@ -61,8 +62,54 @@ static proto_builtin_def_t g_catalog_defs[] = {
      PROTO_CAP_STREAMING | PROTO_CAP_TOOL_CALLING | PROTO_CAP_EMBEDDINGS, NULL, NULL},
 };
 
+/* 厂商清单能力位 → 统一协议能力位。 */
+static uint32_t catalog_vendor_caps_to_proto(uint32_t caps)
+{
+    uint32_t out = 0;
+
+    if (caps & AIRY_VENDOR_CAP_STREAMING)
+        out |= PROTO_CAP_STREAMING;
+    if (caps & AIRY_VENDOR_CAP_TOOLS)
+        out |= PROTO_CAP_TOOL_CALLING | PROTO_CAP_FUNCTION_CALLING;
+    if (caps & AIRY_VENDOR_CAP_EMBEDDINGS)
+        out |= PROTO_CAP_EMBEDDINGS;
+    if (caps & AIRY_VENDOR_CAP_VISION)
+        out |= PROTO_CAP_VISION;
+    if (caps & AIRY_VENDOR_CAP_REASONING)
+        out |= PROTO_CAP_EXTENDED_THINKING;
+    if (caps & AIRY_VENDOR_CAP_AUDIO)
+        out |= PROTO_CAP_MULTIMODAL;
+    if (caps & AIRY_VENDOR_CAP_AGENT_DISCOVERY)
+        out |= PROTO_CAP_AGENT_DISCOVERY;
+    if (caps & AIRY_VENDOR_CAP_CONSENSUS)
+        out |= PROTO_CAP_CONSENSUS;
+    return out;
+}
+
+/* 把运行期加载的厂商清单并入装配数据（版本/能力），清单缺失时保持内置值。 */
+static void catalog_apply_vendor_policies(void)
+{
+    static int loaded;
+
+    if (!loaded) {
+        loaded = 1;
+        (void)airy_vendor_policy_load(NULL);
+    }
+    for (size_t i = 0; i < AIRY_ARRAY_SIZE(g_catalog_defs); i++) {
+        const airy_vendor_policy_t *vp =
+            airy_vendor_policy_find(g_catalog_defs[i].name);
+
+        if (!vp)
+            continue;
+        if (vp->protocol_version[0])
+            g_catalog_defs[i].version = vp->protocol_version;
+        g_catalog_defs[i].capabilities |= catalog_vendor_caps_to_proto(vp->capabilities);
+    }
+}
+
 const proto_builtin_def_t *proto_catalog_defs(size_t *out_count)
 {
+    catalog_apply_vendor_policies();
     for (size_t i = 0; i < AIRY_ARRAY_SIZE(g_catalog_defs); i++) {
         const protocol_adapter_t *adapter = catalog_adapter_of(g_catalog_defs[i].type);
         g_catalog_defs[i].adapter = adapter;

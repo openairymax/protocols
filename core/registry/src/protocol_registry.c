@@ -444,6 +444,48 @@ int proto_registry_get_statistics(protocol_registry_t *registry, proto_registry_
     return 0;
 }
 
+int proto_registry_health_check(protocol_registry_t *registry, size_t *healthy, size_t *degraded)
+{
+    size_t ok = 0;
+    size_t bad = 0;
+
+    AIRY_CHECK(registry != NULL, AIRY_ERR_NULL_POINTER, "registry is NULL");
+
+    for (size_t i = 0; i < registry->entry_count; i++) {
+        proto_registry_entry_t *entry = &registry->entries[i];
+        bool connected = true;
+
+        /* O-50：is_connected 槽真实参与健康判定，不再零消费者空置。 */
+        if (entry->adapter && entry->adapter->is_connected) {
+            void *ctx = entry->context ? entry->context : entry->adapter->context;
+            connected = entry->adapter->is_connected(ctx) > 0;
+        }
+
+        if (entry->state == PROTO_STATE_ACTIVE || entry->state == PROTO_STATE_READY) {
+            if (!connected) {
+                proto_registry_set_state(registry, entry->name, PROTO_STATE_DEGRADED);
+                bad++;
+            } else {
+                ok++;
+            }
+        } else if (entry->state == PROTO_STATE_DEGRADED) {
+            if (connected) {
+                proto_registry_set_state(registry, entry->name, PROTO_STATE_ACTIVE);
+                ok++;
+            } else {
+                bad++;
+            }
+        }
+    }
+
+    if (healthy)
+        *healthy = ok;
+    if (degraded)
+        *degraded = bad;
+
+    return 0;
+}
+
 int proto_registry_export_json(protocol_registry_t *registry, char *json_buffer, size_t buffer_size)
 {
     AIRY_CHECK(registry != NULL, AIRY_ERR_NULL_POINTER, "registry is NULL");

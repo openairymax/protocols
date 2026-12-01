@@ -174,6 +174,15 @@ int proto_registry_record_request(protocol_registry_t *registry, const char *nam
 
 int proto_registry_get_statistics(protocol_registry_t *registry, proto_registry_stats_t *stats);
 
+/**
+ * @brief 协议健康检查：真实调用每个条目的 is_connected 槽参与判定。
+ *
+ * 对已注入 adapter 且提供 is_connected 的条目探测连接态：ACTIVE/READY 掉线
+ * 置为 DEGRADED，DEGRADED 恢复则回升 ACTIVE。未提供 is_connected 的条目视为
+ * 健康。*healthy / *degraded 可为 NULL。
+ */
+int proto_registry_health_check(protocol_registry_t *registry, size_t *healthy, size_t *degraded);
+
 int proto_registry_export_json(protocol_registry_t *registry, char *json_buffer,
                                size_t buffer_size);
 

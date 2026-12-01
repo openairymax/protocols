@@ -12,6 +12,7 @@
 #include "error.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "logging.h"
@@ -21,6 +22,149 @@
 #define A2A_V03_FRAME_HDR_SEP "\r\n"
 #define A2A_V03_FRAME_END "\r\n\r\n"
 #define A2A_V03_FRAME_HDR_MAX 256
+
+/* O-24：连接必须完成一次握手/能力协商，成功后才允许置 connected。 */
+#define A2A_V03_HANDSHAKE_TIMEOUT_MS 5000u
+#define A2A_V03_HANDSHAKE_BODY_MAX 512u
+
+/* 按 A2A v0.3 帧格式发送一帧（握手复用发送路径，计入统计）。 */
+static int a2a_write_frame(struct a2a_v03_adapter_s *adapter, const void *payload,
+                           size_t size)
+{
+    char header[A2A_V03_FRAME_HDR_MAX];
+    int hdr_len = snprintf(header, sizeof(header),
+                           A2A_V03_FRAME_MAGIC A2A_V03_FRAME_HDR_SEP
+                           "Content-Length: %zu" A2A_V03_FRAME_HDR_SEP
+                           "Content-Type: application/json" A2A_V03_FRAME_END,
+                           size);
+    int rc;
+
+    if (hdr_len <= 0 || (size_t)hdr_len >= sizeof(header))
+        return AIRY_ERR_OVERFLOW;
+    rc = adapter->transport_write(adapter->transport_ctx, header, (size_t)hdr_len);
+    if (rc != AIRY_OK)
+        return AIRY_ERR_IO;
+    rc = adapter->transport_write(adapter->transport_ctx, payload, size);
+    if (rc != AIRY_OK)
+        return AIRY_ERR_IO;
+    adapter->bytes_sent += (uint64_t)size + (uint64_t)hdr_len;
+    adapter->messages_sent++;
+    return AIRY_OK;
+}
+
+/* 在定长缓冲中查找字面量（避免依赖 GNU memmem）。 */
+static int a2a_buf_contains(const char *buf, size_t len, const char *needle)
+{
+    size_t nlen = strlen(needle);
+    size_t i;
+
+    if (!buf || nlen == 0u || len < nlen)
+        return 0;
+    for (i = 0; i + nlen <= len; i++) {
+        if (memcmp(buf + i, needle, nlen) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* 从握手响应中读取对端能力位（数值形态）。缺失返回 0。 */
+static uint32_t a2a_parse_remote_caps(const char *buf, size_t len)
+{
+    static const char key[] = "\"capabilities\"";
+    size_t klen = sizeof(key) - 1u;
+    size_t i;
+
+    if (!buf || len < klen)
+        return 0u;
+    for (i = 0; i + klen <= len; i++) {
+        if (memcmp(buf + i, key, klen) != 0)
+            continue;
+        i += klen;
+        while (i < len && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == ':'))
+            i++;
+        if (i >= len || buf[i] < '0' || buf[i] > '9')
+            return 0u;
+        return (uint32_t)strtoul(buf + i, NULL, 10);
+    }
+    return 0u;
+}
+
+/* 握手/能力协商：写请求 → 读响应 → 校验结果并求能力交集。 */
+static int a2a_handshake(struct a2a_v03_adapter_s *adapter, const char *endpoint)
+{
+    char body[A2A_V03_HANDSHAKE_BODY_MAX];
+    uint32_t local_caps = adapter->config.capabilities
+                              ? adapter->config.capabilities
+                              : (uint32_t)(A2A_CAP_TASK_EXECUTION | A2A_CAP_STREAMING |
+                                           A2A_CAP_NEGOTIATION);
+    uint32_t remote_caps;
+    uint32_t timeout = adapter->config.default_timeout_ms;
+    void *resp = NULL;
+    size_t resp_len = 0;
+    int n;
+    int rc;
+
+    if (!adapter->transport_read) {
+        AIRY_LOG_WARN("a2a connect refused: read transport required for handshake");
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "handshake requires transport_read");
+        return AIRY_ENOTCONN;
+    }
+    n = snprintf(body, sizeof(body),
+                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a2a.handshake\","
+                 "\"params\":{\"protocol\":\"a2a\",\"version\":\"%s\","
+                 "\"endpoint\":\"%s\",\"capabilities\":%u}}",
+                 A2A_V03_VERSION, endpoint ? endpoint : "", local_caps);
+    if (n <= 0 || (size_t)n >= sizeof(body)) {
+        airy_err_push_ex(AIRY_ERR_OVERFLOW, __FILE__, __LINE__, __func__,
+                         "handshake body overflow");
+        return AIRY_ERR_OVERFLOW;
+    }
+    rc = a2a_write_frame(adapter, body, (size_t)n);
+    if (rc != AIRY_OK)
+        return rc;
+
+    if (timeout == 0u || timeout > A2A_V03_HANDSHAKE_TIMEOUT_MS)
+        timeout = A2A_V03_HANDSHAKE_TIMEOUT_MS;
+    rc = adapter->transport_read(adapter->transport_ctx, &resp, &resp_len, timeout);
+    if (rc != AIRY_OK || !resp || resp_len == 0) {
+        AIRY_LOG_WARN("a2a handshake: no response (rc=%d)", rc);
+        AIRY_FREE(resp);
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "handshake response missing");
+        return AIRY_ENOTCONN;
+    }
+    adapter->bytes_received += (uint64_t)resp_len;
+    adapter->messages_received++;
+    if (a2a_buf_contains((const char *)resp, resp_len, "\"error\"")) {
+        AIRY_LOG_WARN("a2a handshake: peer returned error");
+        AIRY_FREE(resp);
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "handshake rejected by peer");
+        return AIRY_ENOTCONN;
+    }
+    remote_caps = a2a_parse_remote_caps((const char *)resp, resp_len);
+    if (remote_caps == 0u) {
+        AIRY_LOG_WARN("a2a handshake: peer advertised no capabilities");
+        AIRY_FREE(resp);
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "capability negotiation failed");
+        return AIRY_ENOTCONN;
+    }
+    if ((local_caps & remote_caps) == 0u) {
+        AIRY_LOG_WARN("a2a handshake: no common capability (local=0x%x remote=0x%x)",
+                      local_caps, remote_caps);
+        AIRY_FREE(resp);
+        airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
+                         "no common capability");
+        return AIRY_ENOTCONN;
+    }
+    adapter->config.capabilities = local_caps & remote_caps;
+    AIRY_FREE(resp);
+    AIRY_LOG_DEBUG("a2a handshake ok: negotiated capabilities 0x%x",
+                   adapter->config.capabilities);
+    return AIRY_OK;
+}
 
 int a2a_adapter_init_cb(void *context)
 {
@@ -89,18 +233,25 @@ int a2a_adapter_connect_cb(void *c, const char *e)
         return AIRY_ERR_UNKNOWN;
     }
     struct a2a_v03_adapter_s *adapter = (struct a2a_v03_adapter_s *)c;
-    /* O-24：没有注册传输层就置 connected 只是自欺——后续 send 必然
-     * ENOTCONN，且守护会误以为握手完成。此处 fail-closed，要求调用方
-     * 先 a2a_v03_set_transport() 再 connect。 */
+    int rc;
+
+    /* O-24：先完成握手/能力协商，成功才置 connected。没有双向传输即
+     * 无法握手，此处 fail-closed。 */
+    adapter->connected = false;
     if (!adapter->transport_write) {
         AIRY_LOG_WARN("a2a_adapter_connect_cb: no transport registered, refuse");
         airy_err_push_ex(AIRY_ENOTCONN, __FILE__, __LINE__, __func__,
                          "a2a_adapter_connect_cb: transport not set");
         return AIRY_ENOTCONN;
     }
+    rc = a2a_handshake(adapter, e);
+    if (rc != AIRY_OK) {
+        AIRY_LOG_WARN("a2a_adapter_connect_cb: handshake failed (rc=%d)", rc);
+        return rc;
+    }
     adapter->connected = true;
-    AIRY_LOG_DEBUG("a2a_adapter_connect_cb: connected to %s", e ? e : "(unknown)");
-    (void)e;
+    AIRY_LOG_DEBUG("a2a_adapter_connect_cb: connected to %s after handshake",
+                   e ? e : "(unknown)");
     return 0;
 }
 int a2a_adapter_disconnect_cb(void *c)

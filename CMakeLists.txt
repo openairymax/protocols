@@ -131,6 +131,8 @@ endif()
 set(PROTOCOLS_CATALOG_SOURCES
     catalog/src/protocol_catalog_default.c
     catalog/src/protocol_catalog_transforms.c
+    # O-8: 运行期厂商策略加载/查询（消费迁出的 Python 厂商清单）
+    catalog/src/protocol_vendor_policy.c
 )
 
 # ============================================================
@@ -154,6 +156,10 @@ set(PROTOCOLS_COMMON_HEADERS
 # ============================================================
 # 头文件 (Header Files) — Core Layer
 # ============================================================
+set(PROTOCOLS_CATALOG_HEADERS
+    catalog/include/protocol_vendor_policy.h
+)
+
 set(PROTOCOLS_CORE_HEADERS
     core/router/include/protocol_detect.h
     core/transformers/include/protocol_transformers.h
@@ -175,6 +181,7 @@ set(PROTOCOLS_STANDARDS_HEADERS
 # ============================================================
 set(PROTOCOLS_ALL_HEADERS
     ${PROTOCOLS_COMMON_HEADERS}
+    ${PROTOCOLS_CATALOG_HEADERS}
     ${PROTOCOLS_CORE_HEADERS}
     ${PROTOCOLS_STANDARDS_HEADERS}
 )
