@@ -493,14 +493,23 @@ int proto_registry_export_json(protocol_registry_t *registry, char *json_buffer,
     AIRY_CHECK(buffer_size >= 128, AIRY_ERR_BUFFER_TOO_SMALL, "buffer_size too small");
 
     int pos = 0;
+    /* snprintf 截断时返回「应有长度」：不逐次钳制的话 pos 可越过
+     * buffer_size，下一次 buffer_size - pos 下溢成巨值，构成越界写。
+     * 每次追加后立刻校验，越界即截断返回。 */
+#define PROTO_JSON_APPEND_OK(p, sz) ((p) >= 0 && (size_t)(p) < (sz))
     pos += snprintf(json_buffer + pos, buffer_size - pos,
                     "{\"registry_version\":\"%s\",\"total\":%zu,\"entries\":[",
                     PROTO_REGISTRY_VERSION, registry->entry_count);
+    if (!PROTO_JSON_APPEND_OK(pos, buffer_size))
+        return -2;
 
     for (size_t i = 0; i < registry->entry_count && (size_t)pos < buffer_size - 200; i++) {
         const proto_registry_entry_t *e = &registry->entries[i];
-        if (i > 0)
+        if (i > 0) {
             pos += snprintf(json_buffer + pos, buffer_size - pos, ",");
+            if (!PROTO_JSON_APPEND_OK(pos, buffer_size))
+                return -2;
+        }
         pos += snprintf(json_buffer + pos, buffer_size - pos,
                         "{\"name\":\"%s\",\"ver\":\"%s\",\"cat\":\"%s\","
                         "\"type\":%d,\"caps\":0x%08x,\"state\":\"%s\","
@@ -509,7 +518,10 @@ int proto_registry_export_json(protocol_registry_t *registry, char *json_buffer,
                         e->capabilities, proto_state_to_string(e->state),
                         (unsigned long long)e->request_count, (unsigned long long)e->error_count,
                         e->avg_latency_ms);
+        if (!PROTO_JSON_APPEND_OK(pos, buffer_size))
+            return -2;
     }
+#undef PROTO_JSON_APPEND_OK
 
     pos += snprintf(json_buffer + pos, buffer_size - pos, "]}");
 
