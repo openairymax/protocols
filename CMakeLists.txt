@@ -310,6 +310,15 @@ if(BUILD_TESTS AND NOT WIN32)
             target_link_libraries(test_mcp_adapter PRIVATE pthread)
         endif()
         add_test(NAME test_mcp_adapter COMMAND test_mcp_adapter)
+
+        add_executable(test_mcp_json tests/test_mcp_json.c)
+        target_compile_definitions(test_mcp_json PRIVATE AIRY_COMPLIANCE_IMPL)
+        target_include_directories(test_mcp_json PRIVATE ${PROTOCOL_TEST_INCLUDE_DIRS})
+        target_link_libraries(test_mcp_json PRIVATE airy_protocols airy_common svc_common airy_platform_libs)
+        if(UNIX)
+            target_link_libraries(test_mcp_json PRIVATE pthread)
+        endif()
+        add_test(NAME test_mcp_json COMMAND test_mcp_json)
     endif()
 
     # Mechanism-level tests: pure core, no adapter feature required.
