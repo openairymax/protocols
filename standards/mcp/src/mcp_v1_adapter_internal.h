@@ -26,6 +26,7 @@
 #include <time.h>
 
 #include "logging.h"
+#include "safe_string_utils.h"
 
 typedef struct {
     mcp_tool_t tool;
@@ -86,24 +87,8 @@ struct mcp_v1_context_s {
     int stream_active;
 };
 
-/* 向定长缓冲区追加格式化内容并返回新偏移。snprintf 返回"本应写入"长度，
- * 截断后直接累加会让 size - off 下溢为巨大值并越界写；此处统一钳位。 */
-static inline size_t mcp_str_append(char *buf, size_t size, size_t off, const char *fmt, ...)
-{
-    if (!buf || size == 0)
-        return 0;
-    if (off >= size)
-        return size - 1;
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(buf + off, size - off, fmt, ap);
-    va_end(ap);
-    if (n < 0)
-        return off;
-    if ((size_t)n >= size - off)
-        return size - 1;
-    return off + (size_t)n;
-}
+/* 向定长缓冲区追加格式化内容统一委托 commons safe_string_utils.h 的
+ * safe_fmt_append；本文件不再私藏 mcp_str_append 副本。 */
 
 typedef struct {
     char *buf;
@@ -140,7 +125,7 @@ static inline int mcp_list_open(mcp_list_t *l, size_t n, size_t per, const char 
                          "mcp_v1_adapter: null pointer");
         return AIRY_ERR_NULL_POINTER;
     }
-    l->off = mcp_str_append(l->buf, l->size, l->off, "%s", head);
+    l->off = safe_fmt_append(l->buf, l->size, l->off, "%s", head);
     return 0;
 }
 

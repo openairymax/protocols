@@ -17,17 +17,17 @@ static char *mcp_pack(mcp_content_t *results, size_t count, bool is_error)
     char *buf = AIRY_MALLOC(size);
     if (!buf)
         return NULL;
-    size_t off = mcp_str_append(buf, size, 0, "{\"isError\":%s,\"content\":[",
+    size_t off = safe_fmt_append(buf, size, 0, "{\"isError\":%s,\"content\":[",
                                 is_error ? "true" : "false");
     for (size_t i = 0; i < count; i++) {
         if (i > 0)
-            off = mcp_str_append(buf, size, off, ",");
+            off = safe_fmt_append(buf, size, off, ",");
         char *text_esc = json_string_escape(results[i].text);
-        off = mcp_str_append(buf, size, off, "{\"type\":\"%s\",\"text\":%s}",
+        off = safe_fmt_append(buf, size, off, "{\"type\":\"%s\",\"text\":%s}",
                              mcp_type_str(results[i].type), text_esc);
         AIRY_FREE(text_esc);
     }
-    off = mcp_str_append(buf, size, off, "]}");
+    off = safe_fmt_append(buf, size, off, "]}");
     return buf;
 }
 
