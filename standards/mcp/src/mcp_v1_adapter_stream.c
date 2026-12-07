@@ -60,21 +60,30 @@ void mcp_stream_event_init(mcp_stream_event_t *event, mcp_stream_event_type_t ty
     event->data_size = data ? strlen(data) : 0;
 }
 
+/* SSE 行：字段名非空时为 "field: value"，为空时只输出值本身。
+ * 空字段仍拼出 ": " 前缀会让帧变成注释行，客户端会丢弃后续 data。 */
 void emit_sse_line(mcp_stream_callback_t callback, void *user_data, const char *field,
                    const char *value)
 {
     if (!callback)
         return;
 
-    size_t len = strlen(field) + (value ? strlen(value) : 0) + 16;
+    const char *text = value ? value : "";
+    bool named = field && field[0];
+    size_t len = (named ? strlen(field) + 2 : 0) + strlen(text) + 2;
     char *sse_line = AIRY_MALLOC(len);
-    if (sse_line) {
-        snprintf(sse_line, len, "%s: %s\n", field, value ? value : "");
-        mcp_stream_event_t event;
-        mcp_stream_event_init(&event, MCP_STREAM_EVENT_CONTENT, sse_line);
-        callback(&event, user_data);
-        AIRY_FREE(sse_line);
-    }
+    if (!sse_line)
+        return;
+    if (named)
+        snprintf(sse_line, len, "%s: %s\n", field, text);
+    else
+        snprintf(sse_line, len, "%s\n", text);
+
+    mcp_stream_event_t event;
+    mcp_stream_event_init(&event, MCP_STREAM_EVENT_CONTENT, sse_line);
+    callback(&event, user_data);
+    AIRY_FREE(event.event_data);
+    AIRY_FREE(sse_line);
 }
 
 int emit_sse_event(mcp_stream_callback_t callback, void *user_data, const char *event_type,
