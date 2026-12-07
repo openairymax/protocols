@@ -23,7 +23,7 @@ static int tests_failed = 0;
         if (!(cond)) {                            \
             printf("FAIL: %s\n", msg);            \
             tests_failed++;                       \
-            return;                               \
+            return 1;                             \
         }                                         \
     } while (0)
 
