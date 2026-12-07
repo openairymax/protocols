@@ -8,12 +8,17 @@
 
 #include "mcp_v1_adapter_internal.h"
 
-/* 把执行结果打包成 MCP content 响应；容量按每项 1 KiB 预留，溢出返回 NULL */
+/* 把执行结果打包成 MCP content 响应。容量按转义后最坏长度（每字节 6 字符）
+ * 预留，定长估算在长文本上会静默截断并产出不合法 JSON。 */
 static char *mcp_pack(mcp_content_t *results, size_t count, bool is_error)
 {
-    if (count > (SIZE_MAX - 4096) / 1024)
-        return NULL;
-    size_t size = 4096 + count * 1024;
+    size_t size = 64;
+    for (size_t i = 0; i < count; i++) {
+        size_t text_len = results[i].text ? strlen(results[i].text) : 0;
+        if (text_len > (SIZE_MAX - size) / 6)
+            return NULL;
+        size += text_len * 6 + strlen(mcp_type_str(results[i].type)) + 64;
+    }
     char *buf = AIRY_MALLOC(size);
     if (!buf)
         return NULL;
@@ -24,11 +29,38 @@ static char *mcp_pack(mcp_content_t *results, size_t count, bool is_error)
             off = safe_fmt_append(buf, size, off, ",");
         char *text_esc = json_string_escape(results[i].text);
         off = safe_fmt_append(buf, size, off, "{\"type\":\"%s\",\"text\":%s}",
-                             mcp_type_str(results[i].type), text_esc);
+                             mcp_type_str(results[i].type), text_esc ? text_esc : "\"\"");
         AIRY_FREE(text_esc);
     }
     off = safe_fmt_append(buf, size, off, "]}");
     return buf;
+}
+
+/* 未注册工具的错误响应。text 必须是已带引号的转义串，格式串里不能再套
+ * 一层引号，否则输出 "Tool not found: ""name"" 这类非法 JSON。 */
+static char *tool_not_found_json(const char *name)
+{
+    static const char prefix[] = "Tool not found: ";
+    size_t name_len = strlen(name);
+    size_t prefix_len = sizeof(prefix) - 1;
+    char *raw = AIRY_MALLOC(prefix_len + name_len + 1);
+    if (!raw)
+        return NULL;
+    __builtin_memcpy(raw, prefix, prefix_len);
+    __builtin_memcpy(raw + prefix_len, name, name_len + 1);
+
+    char *text = json_string_escape(raw);
+    AIRY_FREE(raw);
+    if (!text)
+        return NULL;
+
+    size_t need = strlen(text) + 96;
+    char *json = AIRY_MALLOC(need);
+    if (json)
+        snprintf(json, need,
+                 "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":%s}]}", text);
+    AIRY_FREE(text);
+    return json;
 }
 
 int mcp_v1_handle_tools_list(mcp_v1_context_t *ctx, char **response_json)
@@ -80,21 +112,7 @@ int mcp_v1_handle_tools_call(mcp_v1_context_t *ctx, const char *name, const char
 
     if (!found) {
         AIRY_LOG_WARN("tool not found: name=%s, tool_count=%zu", name, ctx->tool_count);
-        char *name_esc = json_string_escape(name);
-        const char *safe_name = name_esc ? name_esc : name;
-        size_t len = snprintf(
-            NULL, 0,
-            "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Tool not found: %s\"}]}",
-            safe_name);
-        char *resp = AIRY_MALLOC(len + 1);
-        if (resp) {
-            snprintf(resp, len + 1,
-                     "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Tool not found: "
-                     "%s\"}]}",
-                     safe_name);
-        }
-        AIRY_FREE(name_esc);
-        *response_json = resp;
+        *response_json = tool_not_found_json(name);
         airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
                          "mcp_v1_adapter: invalid parameter");
         return AIRY_ERR_INVALID_PARAM;
@@ -162,15 +180,11 @@ int mcp_v1_handle_tools_call_streaming(mcp_v1_context_t *ctx, const char *name,
     }
 
     if (!found) {
-        char *name_esc = json_string_escape(name);
-        char error_json[512];
-        snprintf(
-            error_json, sizeof(error_json),
-            "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":\"Tool not found: %s\"}]}",
-            name_esc);
-        AIRY_FREE(name_esc);
-        name_esc = NULL;
-        emit_sse_event(callback, user_data, "tools/call/result", error_json);
+        char *error_json = tool_not_found_json(name);
+        if (error_json) {
+            emit_sse_event(callback, user_data, "tools/call/result", error_json);
+            AIRY_FREE(error_json);
+        }
 
         mcp_stream_event_t done_event;
         mcp_stream_event_init(&done_event, MCP_STREAM_EVENT_ERROR, "Tool not found");
