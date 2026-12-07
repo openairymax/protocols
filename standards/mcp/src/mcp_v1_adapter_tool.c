@@ -104,6 +104,16 @@ int mcp_v1_handle_tools_call(mcp_v1_context_t *ctx, const char *name, const char
     size_t result_count = 0;
     bool is_error = false;
 
+    if (!found->handler) {
+        AIRY_LOG_WARN("tool handler not registered: name=%s", name);
+        const char *resp_text = "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":"
+                                "\"Tool handler not registered\"}]}";
+        *response_json = AIRY_STRDUP(resp_text);
+        airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
+                         "mcp_v1_adapter: tool handler not registered");
+        return *response_json ? AIRY_ERR_INVALID_PARAM : AIRY_ERR_NULL_POINTER;
+    }
+
     found->handler(name, arguments_json, &results, &result_count, &is_error, found->user_data);
 
     if (result_count > (SIZE_MAX - 4096) / 1024) {
@@ -177,6 +187,22 @@ int mcp_v1_handle_tools_call_streaming(mcp_v1_context_t *ctx, const char *name,
     size_t result_count = 0;
     bool is_error = false;
 
+    if (!found->handler) {
+        emit_sse_event(callback, user_data, "tools/call/result",
+                       "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":"
+                       "\"Tool handler not registered\"}]}");
+
+        mcp_stream_event_t done_event;
+        mcp_stream_event_init(&done_event, MCP_STREAM_EVENT_ERROR, "Tool handler not registered");
+        done_event.progress = 0;
+        done_event.total = 100;
+        callback(&done_event, user_data);
+        AIRY_FREE(done_event.event_data);
+        airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
+                         "mcp_v1_adapter: tool handler not registered");
+        return AIRY_ERR_INVALID_PARAM;
+    }
+
     found->handler(name, arguments_json, &results, &result_count, &is_error, found->user_data);
 
     for (size_t i = 0; i < result_count; i++) {
@@ -199,12 +225,20 @@ int mcp_v1_handle_tools_call_streaming(mcp_v1_context_t *ctx, const char *name,
                 chunk_buf[chunk_size] = '\0';
 
                 char *escaped_chunk = json_string_escape(chunk_buf);
-                char sse_data[1024];
-                snprintf(sse_data, sizeof(sse_data), "%s{\"delta\":{\"text\":\"%s\"}}",
-                         offset == 0 ? chunk_json : "", escaped_chunk);
-                AIRY_FREE(escaped_chunk);
-
-                emit_sse_event(callback, user_data, "tools/call/chunk", sse_data);
+                if (escaped_chunk) {
+                    const char *prefix = offset == 0 ? chunk_json : "";
+                    size_t need = strlen(prefix) + strlen("{\"delta\":{\"text\":") +
+                                  strlen(escaped_chunk) + strlen("}}") + 1;
+                    char *sse_data = AIRY_MALLOC(need);
+                    if (sse_data) {
+                        /* escaped_chunk 已自带首尾引号，不能再套一层引号。 */
+                        snprintf(sse_data, need, "%s{\"delta\":{\"text\":%s}}", prefix,
+                                 escaped_chunk);
+                        emit_sse_event(callback, user_data, "tools/call/chunk", sse_data);
+                        AIRY_FREE(sse_data);
+                    }
+                    AIRY_FREE(escaped_chunk);
+                }
                 offset += chunk_size;
 
                 double pct = (double)offset / (double)(text_len > 0 ? text_len : 1) * 80.0;

@@ -15,14 +15,16 @@ char *json_string_escape(const char *str)
     if (!str)
         return AIRY_STRDUP("null");
     size_t len = strlen(str);
-    size_t escaped_len = len * 2 + 3;
+    /* 最坏情况每个字节转成 \u00XX（6 字节），再留首尾引号与 NUL。 */
+    size_t escaped_len = len * 6 + 3;
     char *escaped = AIRY_MALLOC(escaped_len);
     if (!escaped)
         return NULL;
     size_t j = 0;
     escaped[j++] = '"';
     for (size_t i = 0; i < len; i++) {
-        switch (str[i]) {
+        unsigned char c = (unsigned char)str[i];
+        switch (c) {
         case '"':
             escaped[j++] = '\\';
             escaped[j++] = '"';
@@ -44,7 +46,17 @@ char *json_string_escape(const char *str)
             escaped[j++] = 't';
             break;
         default:
-            escaped[j++] = str[i];
+            if (c < 0x20) {
+                static const char hex[] = "0123456789abcdef";
+                escaped[j++] = '\\';
+                escaped[j++] = 'u';
+                escaped[j++] = '0';
+                escaped[j++] = '0';
+                escaped[j++] = hex[(c >> 4) & 0x0F];
+                escaped[j++] = hex[c & 0x0F];
+            } else {
+                escaped[j++] = (char)c;
+            }
             break;
         }
     }
