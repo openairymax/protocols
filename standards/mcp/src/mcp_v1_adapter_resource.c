@@ -23,14 +23,13 @@ int mcp_v1_handle_resources_list(mcp_v1_context_t *ctx, char **response_json)
 
     for (size_t i = 0; i < ctx->resource_count; i++) {
         if (i > 0)
-            list.off += snprintf(list.buf + list.off, list.size - list.off, ",");
+            mcp_list_append(&list, ",");
         char *uri = json_string_escape(ctx->resources[i].resource.uri);
         char *name = json_string_escape(ctx->resources[i].resource.name);
         char *desc = json_string_escape(ctx->resources[i].resource.description);
         char *mime = json_string_escape(ctx->resources[i].resource.mime_type);
-        list.off += snprintf(list.buf + list.off, list.size - list.off,
-                             "{\"uri\":%s,\"name\":%s,\"description\":%s,\"mimeType\":%s}", uri,
-                             name, desc, mime);
+        mcp_list_append(&list, "{\"uri\":%s,\"name\":%s,\"description\":%s,\"mimeType\":%s}", uri,
+                        name, desc, mime);
         AIRY_FREE(uri);
         AIRY_FREE(name);
         AIRY_FREE(desc);
@@ -114,13 +113,12 @@ int mcp_v1_handle_resources_templates(mcp_v1_context_t *ctx, char **response_jso
 
     for (size_t i = 0; i < ctx->template_count; i++) {
         if (i > 0)
-            list.off += snprintf(list.buf + list.off, list.size - list.off, ",");
+            mcp_list_append(&list, ",");
         char *uri = json_string_escape(ctx->resource_templates[i].uri_template);
         char *name = json_string_escape(ctx->resource_templates[i].name);
         char *desc = json_string_escape(ctx->resource_templates[i].description);
-        list.off += snprintf(list.buf + list.off, list.size - list.off,
-                             "{\"uriTemplate\":%s,\"name\":%s,\"description\":%s}", uri, name,
-                             desc);
+        mcp_list_append(&list, "{\"uriTemplate\":%s,\"name\":%s,\"description\":%s}", uri, name,
+                        desc);
         AIRY_FREE(uri);
         AIRY_FREE(name);
         AIRY_FREE(desc);

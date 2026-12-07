@@ -101,15 +101,28 @@ int proto_interface_list_all(char **json_output)
         return AIRY_ERR_OUT_OF_MEMORY;
 
     size_t offset = snprintf(buf, buf_size, "{\"adapters\":[");
+    /* snprintf 截断时返回"应有长度"，可能 >= buf_size；不钳位会导致后续
+     * buf_size - offset 下溢成巨大值并越界写。 */
+    if (offset >= buf_size)
+        offset = buf_size - 1;
     proto_adapter_entry_t *entry = g_adapter_registry;
     while (entry) {
-        if (entry != g_adapter_registry)
-            offset += snprintf(buf + offset, buf_size - offset, ",");
-        offset += snprintf(buf + offset, buf_size - offset, "\"%s\"",
-                           entry->name ? entry->name : "unknown");
+        if (entry != g_adapter_registry) {
+            int n = snprintf(buf + offset, buf_size - offset, ",");
+            if (n > 0)
+                offset += (size_t)n;
+            if (offset >= buf_size)
+                offset = buf_size - 1;
+        }
+        int n = snprintf(buf + offset, buf_size - offset, "\"%s\"",
+                         entry->name ? entry->name : "unknown");
+        if (n > 0)
+            offset += (size_t)n;
+        if (offset >= buf_size)
+            offset = buf_size - 1;
         entry = entry->next;
     }
-    offset += snprintf(buf + offset, buf_size - offset, "],\"count\":%zu}", g_adapter_count);
+    snprintf(buf + offset, buf_size - offset, "],\"count\":%zu}", g_adapter_count);
 
     *json_output = buf;
     return 0;

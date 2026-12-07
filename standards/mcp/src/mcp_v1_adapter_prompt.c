@@ -23,14 +23,13 @@ int mcp_v1_handle_prompts_list(mcp_v1_context_t *ctx, char **response_json)
 
     for (size_t i = 0; i < ctx->prompt_count; i++) {
         if (i > 0)
-            list.off += snprintf(list.buf + list.off, list.size - list.off, ",");
+            mcp_list_append(&list, ",");
         char *name = json_string_escape(ctx->prompts[i].prompt.name);
         char *desc = json_string_escape(ctx->prompts[i].prompt.description);
-        list.off += snprintf(list.buf + list.off, list.size - list.off,
-                             "{\"name\":%s,\"description\":%s,\"arguments\":%s}", name, desc,
-                             ctx->prompts[i].prompt.arguments_schema_json ?
-                                 ctx->prompts[i].prompt.arguments_schema_json :
-                                 "[]");
+        mcp_list_append(&list, "{\"name\":%s,\"description\":%s,\"arguments\":%s}", name, desc,
+                        ctx->prompts[i].prompt.arguments_schema_json ?
+                            ctx->prompts[i].prompt.arguments_schema_json :
+                            "[]");
         AIRY_FREE(name);
         AIRY_FREE(desc);
     }
@@ -74,19 +73,17 @@ int mcp_v1_handle_prompts_get(mcp_v1_context_t *ctx, const char *name, const cha
     if (rc != 0)
         return rc;
     char *name_esc = json_string_escape(name);
-    list.off += snprintf(list.buf + list.off, list.size - list.off, "%s\",\"messages\":[",
-                         name_esc);
+    mcp_list_append(&list, "%s\",\"messages\":[", name_esc);
     AIRY_FREE(name_esc);
 
     for (size_t i = 0; i < message_count && i < 100; i++) {
         if (i > 0)
-            list.off += snprintf(list.buf + list.off, list.size - list.off, ",");
+            mcp_list_append(&list, ",");
         char *role = json_string_escape(messages[i].role);
         char *content =
             json_string_escape(messages[i].content ? (const char *)messages[i].content : "");
-        list.off += snprintf(list.buf + list.off, list.size - list.off,
-                             "{\"role\":%s,\"content\":{\"type\":\"text\",\"text\":\"%s\"}}", role,
-                             content);
+        mcp_list_append(&list, "{\"role\":%s,\"content\":{\"type\":\"text\",\"text\":\"%s\"}}",
+                        role, content);
         AIRY_FREE(role);
         AIRY_FREE(content);
     }

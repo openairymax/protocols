@@ -19,6 +19,7 @@
 #include <cjson/cJSON.h>
 
 #include <cjson_helpers.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,12 +86,49 @@ struct mcp_v1_context_s {
     int stream_active;
 };
 
-/* 列表响应缓冲区：open 申请并写入首段，close 补尾并移交所有权 */
+/* 向定长缓冲区追加格式化内容并返回新偏移。snprintf 返回"本应写入"长度，
+ * 截断后直接累加会让 size - off 下溢为巨大值并越界写；此处统一钳位。 */
+static inline size_t mcp_str_append(char *buf, size_t size, size_t off, const char *fmt, ...)
+{
+    if (!buf || size == 0)
+        return 0;
+    if (off >= size)
+        return size - 1;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + off, size - off, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return off;
+    if ((size_t)n >= size - off)
+        return size - 1;
+    return off + (size_t)n;
+}
+
 typedef struct {
     char *buf;
     size_t size;
     size_t off;
 } mcp_list_t;
+
+static inline size_t mcp_list_append(mcp_list_t *l, const char *fmt, ...)
+{
+    if (!l || !l->buf || l->size == 0)
+        return 0;
+    if (l->off >= l->size)
+        l->off = l->size - 1;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(l->buf + l->off, l->size - l->off, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return l->off;
+    if ((size_t)n >= l->size - l->off)
+        l->off = l->size - 1;
+    else
+        l->off += (size_t)n;
+    return l->off;
+}
 
 static inline int mcp_list_open(mcp_list_t *l, size_t n, size_t per, const char *head)
 {
@@ -102,13 +140,13 @@ static inline int mcp_list_open(mcp_list_t *l, size_t n, size_t per, const char 
                          "mcp_v1_adapter: null pointer");
         return AIRY_ERR_NULL_POINTER;
     }
-    l->off += snprintf(l->buf, l->size, "%s", head);
+    l->off = mcp_str_append(l->buf, l->size, l->off, "%s", head);
     return 0;
 }
 
 static inline char *mcp_list_close(mcp_list_t *l)
 {
-    l->off += snprintf(l->buf + l->off, l->size - l->off, "]}");
+    l->off = mcp_list_append(l, "]}");
     return l->buf;
 }
 

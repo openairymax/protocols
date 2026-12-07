@@ -17,16 +17,17 @@ static char *mcp_pack(mcp_content_t *results, size_t count, bool is_error)
     char *buf = AIRY_MALLOC(size);
     if (!buf)
         return NULL;
-    size_t off = snprintf(buf, size, "{\"isError\":%s,\"content\":[", is_error ? "true" : "false");
+    size_t off = mcp_str_append(buf, size, 0, "{\"isError\":%s,\"content\":[",
+                                is_error ? "true" : "false");
     for (size_t i = 0; i < count; i++) {
         if (i > 0)
-            off += snprintf(buf + off, size - off, ",");
+            off = mcp_str_append(buf, size, off, ",");
         char *text_esc = json_string_escape(results[i].text);
-        off += snprintf(buf + off, size - off, "{\"type\":\"%s\",\"text\":%s}",
-                        mcp_type_str(results[i].type), text_esc);
+        off = mcp_str_append(buf, size, off, "{\"type\":\"%s\",\"text\":%s}",
+                             mcp_type_str(results[i].type), text_esc);
         AIRY_FREE(text_esc);
     }
-    off += snprintf(buf + off, size - off, "]}");
+    off = mcp_str_append(buf, size, off, "]}");
     return buf;
 }
 
@@ -45,14 +46,13 @@ int mcp_v1_handle_tools_list(mcp_v1_context_t *ctx, char **response_json)
 
     for (size_t i = 0; i < ctx->tool_count; i++) {
         if (i > 0)
-            list.off += snprintf(list.buf + list.off, list.size - list.off, ",");
+            mcp_list_append(&list, ",");
         char *name = json_string_escape(ctx->tools[i].tool.name);
         char *desc = json_string_escape(ctx->tools[i].tool.description);
-        list.off += snprintf(list.buf + list.off, list.size - list.off,
-                             "{\"name\":%s,\"description\":%s,\"inputSchema\":%s}", name, desc,
-                             ctx->tools[i].tool.input_schema_json ?
-                                 ctx->tools[i].tool.input_schema_json :
-                                 "{}");
+        mcp_list_append(&list, "{\"name\":%s,\"description\":%s,\"inputSchema\":%s}", name, desc,
+                        ctx->tools[i].tool.input_schema_json ?
+                            ctx->tools[i].tool.input_schema_json :
+                            "{}");
         AIRY_FREE(name);
         AIRY_FREE(desc);
     }
