@@ -319,6 +319,16 @@ if(BUILD_TESTS AND NOT WIN32)
             target_link_libraries(test_mcp_json PRIVATE pthread)
         endif()
         add_test(NAME test_mcp_json COMMAND test_mcp_json)
+
+        # P0-4：SSE 帧字节级回归，ctest 名称与 §45.23 施工卡一致。
+        add_executable(test_mcp_stream tests/test_mcp_stream.c)
+        target_compile_definitions(test_mcp_stream PRIVATE AIRY_COMPLIANCE_IMPL)
+        target_include_directories(test_mcp_stream PRIVATE ${PROTOCOL_TEST_INCLUDE_DIRS})
+        target_link_libraries(test_mcp_stream PRIVATE airy_protocols airy_common svc_common airy_platform_libs)
+        if(UNIX)
+            target_link_libraries(test_mcp_stream PRIVATE pthread)
+        endif()
+        add_test(NAME mcp_stream_test_event_framing COMMAND test_mcp_stream)
     endif()
 
     # Mechanism-level tests: pure core, no adapter feature required.
