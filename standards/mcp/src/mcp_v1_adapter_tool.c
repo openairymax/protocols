@@ -38,7 +38,7 @@ static char *mcp_pack(mcp_content_t *results, size_t count, bool is_error)
 
 /* 未注册工具的错误响应。text 必须是已带引号的转义串，格式串里不能再套
  * 一层引号，否则输出 "Tool not found: ""name"" 这类非法 JSON。 */
-static char *tool_not_found_json(const char *name)
+static char *tool_err_json(const char *name)
 {
     static const char prefix[] = "Tool not found: ";
     size_t name_len = strlen(name);
@@ -112,7 +112,7 @@ int mcp_v1_handle_tools_call(mcp_v1_context_t *ctx, const char *name, const char
 
     if (!found) {
         AIRY_LOG_WARN("tool not found: name=%s, tool_count=%zu", name, ctx->tool_count);
-        *response_json = tool_not_found_json(name);
+        *response_json = tool_err_json(name);
         airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
                          "mcp_v1_adapter: invalid parameter");
         return AIRY_ERR_INVALID_PARAM;
@@ -180,7 +180,7 @@ int mcp_v1_handle_tools_call_streaming(mcp_v1_context_t *ctx, const char *name,
     }
 
     if (!found) {
-        char *error_json = tool_not_found_json(name);
+        char *error_json = tool_err_json(name);
         if (error_json) {
             emit_sse_event(callback, user_data, "tools/call/result", error_json);
             AIRY_FREE(error_json);
