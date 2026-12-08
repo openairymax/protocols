@@ -87,8 +87,7 @@ struct mcp_v1_context_s {
     int stream_active;
 };
 
-/* 向定长缓冲区追加格式化内容统一委托 commons safe_string_utils.h 的
- * safe_fmt_append；本文件不再私藏 mcp_str_append 副本。 */
+/* 定长缓冲区拼接统一走下面的 mcp_fmt_append：截断即停在末尾，不越界。 */
 
 typedef struct {
     char *buf;
@@ -96,22 +95,38 @@ typedef struct {
     size_t off;
 } mcp_list_t;
 
+/* 定长缓冲区追加格式化内容：返回新的写入偏移；截断时停在 size-1，
+ * 保证拼接出的 JSON 始终以 NUL 结尾且不越界。 */
+static inline size_t mcp_fmt_vappend(char *buf, size_t size, size_t off, const char *fmt,
+                                     va_list ap)
+{
+    if (!buf || size == 0)
+        return 0;
+    if (off >= size)
+        off = size - 1;
+    int n = vsnprintf(buf + off, size - off, fmt, ap);
+    if (n < 0)
+        return off;
+    return (size_t)n >= size - off ? size - 1 : off + (size_t)n;
+}
+
+static inline size_t mcp_fmt_append(char *buf, size_t size, size_t off, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    size_t rc = mcp_fmt_vappend(buf, size, off, fmt, ap);
+    va_end(ap);
+    return rc;
+}
+
 static inline size_t mcp_list_append(mcp_list_t *l, const char *fmt, ...)
 {
     if (!l || !l->buf || l->size == 0)
         return 0;
-    if (l->off >= l->size)
-        l->off = l->size - 1;
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(l->buf + l->off, l->size - l->off, fmt, ap);
+    l->off = mcp_fmt_vappend(l->buf, l->size, l->off, fmt, ap);
     va_end(ap);
-    if (n < 0)
-        return l->off;
-    if ((size_t)n >= l->size - l->off)
-        l->off = l->size - 1;
-    else
-        l->off += (size_t)n;
     return l->off;
 }
 
@@ -125,7 +140,7 @@ static inline int mcp_list_open(mcp_list_t *l, size_t n, size_t per, const char 
                          "mcp_v1_adapter: null pointer");
         return AIRY_ERR_NULL_POINTER;
     }
-    l->off = safe_fmt_append(l->buf, l->size, l->off, "%s", head);
+    l->off = mcp_fmt_append(l->buf, l->size, l->off, "%s", head);
     return 0;
 }
 
