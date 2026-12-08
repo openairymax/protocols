@@ -576,37 +576,39 @@ int mcp_trans_receive(mcp_transport_t *transport, char **out_message,
             return AIRY_ERR_NULL_POINTER;
 
         char line_buf[8192];
-        int line_result = read_line(transport->http_socket, line_buf, sizeof(line_buf), timeout_ms);
-        if (line_result < 0) {
-            airy_err_push_ex(AIRY_ERR_TIMEOUT, __FILE__, __LINE__, __func__, "read_line: timeout");
-            return AIRY_ERR_TIMEOUT;
-        }
-
-        if (strncmp(line_buf, "data: ", 6) == 0) {
-            const char *data = line_buf + 6;
-            size_t data_len = strlen(data);
-            char *msg = (char *)AIRY_MALLOC(data_len + 1);
-            if (!msg) {
-                airy_err_push_ex(AIRY_ERR_OUT_OF_MEMORY, __FILE__, __LINE__, __func__,
-                                 "if: allocation failed");
-                return AIRY_ERR_OUT_OF_MEMORY;
+        for (;;) {
+            int line_result =
+                read_line(transport->http_socket, line_buf, sizeof(line_buf), timeout_ms);
+            if (line_result < 0) {
+                airy_err_push_ex(AIRY_ERR_TIMEOUT, __FILE__, __LINE__, __func__,
+                                 "read_line: timeout");
+                return AIRY_ERR_TIMEOUT;
             }
-            __builtin_memcpy(msg, data, data_len);
-            msg[data_len] = '\0';
-            *out_message = msg;
-            *out_length = data_len;
-            return 0;
-        }
 
-        if (strncmp(line_buf, "event: ", 7) == 0) {
-            return mcp_trans_receive(transport, out_message, out_length, timeout_ms);
-        }
+            if (strncmp(line_buf, "data: ", 6) == 0) {
+                const char *data = line_buf + 6;
+                size_t data_len = strlen(data);
+                char *msg = (char *)AIRY_MALLOC(data_len + 1);
+                if (!msg) {
+                    airy_err_push_ex(AIRY_ERR_OUT_OF_MEMORY, __FILE__, __LINE__, __func__,
+                                     "if: allocation failed");
+                    return AIRY_ERR_OUT_OF_MEMORY;
+                }
+                __builtin_memcpy(msg, data, data_len);
+                msg[data_len] = '\0';
+                *out_message = msg;
+                *out_length = data_len;
+                return 0;
+            }
 
-        if (strlen(line_buf) == 0) {
-            return mcp_trans_receive(transport, out_message, out_length, timeout_ms);
-        }
+            /* event: 行与空行是 SSE 帧的元数据/分隔符，读取下一行即可。
+             * 这里必须循环而不是递归：对端持续发送 event:/空行时，
+             * 递归会无界消耗栈。 */
+            if (strncmp(line_buf, "event: ", 7) == 0 || line_buf[0] == '\0')
+                continue;
 
-        return AIRY_EINVAL;
+            return AIRY_EINVAL;
+        }
     }
 
     return AIRY_EINVAL;
