@@ -185,6 +185,9 @@ typedef struct a2a_v03_context_s a2a_v03_context_t;
 typedef int (*a2a_task_handler_t)(a2a_v03_context_t *ctx, const a2a_task_t *task,
                                   a2a_task_state_t *new_state, char **output_json, void *user_data);
 
+/* 消息处理器契约：成功时以 AIRY_CALLOC(count, sizeof(a2a_message_t)) 一次性
+ * 分配响应数组并填充字段，所有权转交调用方（见 a2a_msgs_free）；失败时
+ * 必须保持 *response 为 NULL，不得留下半成品。 */
 typedef int (*a2a_message_handler_t)(a2a_v03_context_t *ctx, const char *target_agent_id,
                                      const a2a_message_t *message, a2a_message_t **response,
                                      size_t *response_count, void *user_data);
@@ -351,6 +354,12 @@ uint32_t a2a_v03_get_capabilities(a2a_v03_context_t *ctx);
 void a2a_agent_card_destroy(a2a_agent_card_t *card);
 void a2a_task_destroy(a2a_task_t *task);
 void a2a_message_destroy(a2a_message_t *msg);
+
+/* 释放 a2a_v03_send_message() 返回的响应数组。契约：message_handler 必须用
+ * AIRY_CALLOC(count, sizeof(a2a_message_t)) 一次性分配整块数组，数组内每个
+ * 元素的字符串/字节字段归该块所有；本函数逐个释放字段后再释放数组本块。 */
+void a2a_msgs_free(a2a_message_t *msgs, size_t count);
+
 void a2a_negotiation_destroy(a2a_negotiation_t *neg);
 
 AIRY_ABI_END

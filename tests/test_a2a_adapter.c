@@ -9,6 +9,9 @@
 
 #include "a2a_v03_adapter.h"
 
+#include "airy_memory.h"
+#include "error.h"
+
 #include <assert.h>
 #include "logging.h"
 #include <stdio.h>
@@ -281,6 +284,69 @@ static void test_destroy_handlers_null(void)
     PASS();
 }
 
+static int test_message_handler(a2a_v03_context_t *ctx, const char *target_agent_id,
+                                const a2a_message_t *message, a2a_message_t **response,
+                                size_t *response_count, void *user_data)
+{
+    (void)ctx;
+    (void)target_agent_id;
+    (void)message;
+    (void)user_data;
+
+    a2a_message_t *msgs = (a2a_message_t *)AIRY_CALLOC(1, sizeof(a2a_message_t));
+    if (!msgs)
+        return AIRY_ERR_OUT_OF_MEMORY;
+    msgs[0].role = AIRY_STRDUP("agent");
+    msgs[0].type = A2A_MSG_TEXT;
+    msgs[0].content_json = AIRY_STRDUP("{\"ok\":true}");
+    if (!msgs[0].role || !msgs[0].content_json) {
+        a2a_msgs_free(msgs, 1);
+        return AIRY_ERR_OUT_OF_MEMORY;
+    }
+    *response = msgs;
+    *response_count = 1;
+    return AIRY_SUCCESS;
+}
+
+static void test_send_message_success(void)
+{
+    TEST("send_message with handler returns owned response array");
+    a2a_v03_config_t cfg = a2a_v03_config_default();
+    a2a_v03_context_t *ctx = a2a_v03_context_create(&cfg);
+    ASSERT_NOT_NULL(ctx, "create should succeed");
+    ASSERT_TRUE(a2a_v03_set_message_handler(ctx, test_message_handler, NULL) == 0,
+                "set message handler should succeed");
+
+    a2a_message_t msg = {0};
+    msg.role = "user";
+    msg.type = A2A_MSG_TEXT;
+    msg.content_json = "hello";
+
+    a2a_message_t *response = NULL;
+    size_t count = 0;
+    int rc = a2a_v03_send_message(ctx, "peer-01", &msg, &response, &count);
+    ASSERT_TRUE(rc == 0, "send should succeed");
+    ASSERT_TRUE(count == 1, "one response expected");
+    ASSERT_NOT_NULL(response, "response array should be non-NULL");
+    ASSERT_TRUE(response[0].content_json &&
+                    strcmp(response[0].content_json, "{\"ok\":true}") == 0,
+                "response content should match");
+    a2a_msgs_free(response, count);
+
+    char *json = NULL;
+    rc = a2a_v03_route_request(
+        ctx, "send_message",
+        "{\"target_agent_id\":\"peer-01\",\"role\":\"user\",\"content\":\"hi\"}", &json);
+    ASSERT_TRUE(rc == 0, "route send_message should succeed");
+    ASSERT_NOT_NULL(json, "route output should be non-NULL");
+    ASSERT_TRUE(strstr(json, "\"responses\"") != NULL, "route output should carry responses");
+    ASSERT_TRUE(strstr(json, "\"count\":1") != NULL, "route output should report one response");
+    AIRY_FREE(json);
+
+    a2a_v03_context_destroy(ctx);
+    PASS();
+}
+
 int main(void)
 {
     AIRY_LOG_INFO("=== A2A v0.3.0 Adapter Unit Tests ===\n\n");
@@ -295,6 +361,7 @@ int main(void)
     test_discover_agents_null();
     test_create_task_null();
     test_send_message_null();
+    test_send_message_success();
     test_set_task_handler_null();
     test_set_message_handler_null();
     test_route_request_null();

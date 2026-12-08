@@ -232,7 +232,7 @@ void a2a_task_destroy(a2a_task_t *task)
     AIRY_FREE(task);
 }
 
-void a2a_message_destroy(a2a_message_t *msg)
+static void a2a_fields_free(a2a_message_t *msg)
 {
     if (!msg)
         return;
@@ -241,7 +241,23 @@ void a2a_message_destroy(a2a_message_t *msg)
     AIRY_FREE(msg->mime_type);
     AIRY_FREE(msg->file_name);
     AIRY_FREE(msg->file_data);
+}
+
+void a2a_message_destroy(a2a_message_t *msg)
+{
+    if (!msg)
+        return;
+    a2a_fields_free(msg);
     AIRY_FREE(msg);
+}
+
+void a2a_msgs_free(a2a_message_t *msgs, size_t count)
+{
+    if (!msgs)
+        return;
+    for (size_t i = 0; i < count; i++)
+        a2a_fields_free(&msgs[i]);
+    AIRY_FREE(msgs);
 }
 
 void a2a_negotiation_destroy(a2a_negotiation_t *neg)

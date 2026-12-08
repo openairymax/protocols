@@ -135,14 +135,6 @@ static void a2a_cards_free(a2a_agent_card_t **results, size_t count)
     AIRY_FREE(results);
 }
 
-static void a2a_msgs_free(a2a_message_t *response, size_t count)
-{
-    if (!response)
-        return;
-    for (size_t i = 0; i < count; i++)
-        a2a_message_destroy(&response[i]);
-}
-
 static int a2a_route_reg(a2a_v03_context_t *ctx, const char *params_json, char **response_json)
 {
     int rc = AIRY_ERR_INVALID_PARAM;
