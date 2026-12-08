@@ -379,6 +379,10 @@ static int a2a_route_send(a2a_v03_context_t *ctx, const char *params_json, char 
         rc = a2a_v03_send_message(ctx, target->valuestring, &message, &response, &response_count);
         if (rc != AIRY_SUCCESS)
             break;
+        if (!response && response_count > 0) {
+            rc = AIRY_ERR_STATE_ERROR;
+            break;
+        }
 
         cJSON *arr = cJSON_CreateArray();
         if (!arr) {
