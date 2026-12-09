@@ -7,7 +7,8 @@
  *
  * @note 覆盖目标: 超过 4KB 且含引号、反斜杠、换行、制表符与控制字符的
  *       工具结果必须完整输出且可被标准 JSON 解析；未命中工具的报错文本
- *       不得因二次加引号而破坏结构。
+ *       不得因二次加引号而破坏结构；prompts/get 的消息文本与名称同样
+ *       必须转义后以裸值落位。
  */
 
 // @owner: team-B
@@ -155,12 +156,94 @@ static void test_tools_call_missing_escaped(void)
     PASS();
 }
 
+static char *json_dup(const char *s)
+{
+    size_t len = strlen(s) + 1;
+    char *copy = malloc(len);
+    if (copy)
+        memcpy(copy, s, len);
+    return copy;
+}
+
+static void prompt_echo_handler(const char *name, const char *args,
+                                mcp_sampling_message_t **messages, size_t *count, void *ud)
+{
+    (void)name;
+    (void)args;
+    (void)ud;
+
+    mcp_sampling_message_t *msgs = calloc(2, sizeof(*msgs));
+    mcp_content_t *first = calloc(1, sizeof(*first));
+    mcp_content_t *second = calloc(1, sizeof(*second));
+    if (!msgs || !first || !second) {
+        free(msgs);
+        free(first);
+        free(second);
+        return;
+    }
+
+    first->type = MCP_CONTENT_TEXT;
+    first->text = json_dup("say \"hi\"");
+    second->type = MCP_CONTENT_TEXT;
+    second->text = json_dup("line1\nline2");
+    if (!first->text || !second->text) {
+        free(first->text);
+        free(second->text);
+        free(first);
+        free(second);
+        free(msgs);
+        return;
+    }
+
+    msgs[0].role = json_dup("user");
+    msgs[0].content = first;
+    msgs[0].content_count = 1;
+    msgs[1].role = json_dup("assistant");
+    msgs[1].content = second;
+    msgs[1].content_count = 1;
+
+    *messages = msgs;
+    *count = 2;
+}
+
+static void test_prompts_get_escaped(void)
+{
+    TEST("prompts/get escapes message text");
+    mcp_v1_config_t cfg = mcp_v1_config_default();
+    mcp_v1_context_t *ctx = mcp_v1_context_create(&cfg);
+    ASSERT_TRUE(ctx != NULL, "create should succeed");
+
+    mcp_prompt_t prompt = {0};
+    prompt.name = "greet\"me";
+    prompt.description = "prompt with quote";
+    prompt.arguments_schema_json = "[]";
+    ASSERT_TRUE(mcp_v1_register_prompt(ctx, &prompt, prompt_echo_handler, NULL) == 0,
+                "register prompt should succeed");
+
+    char *resp = NULL;
+    int rc = mcp_v1_handle_prompts_get(ctx, prompt.name, "{}", &resp);
+    ASSERT_TRUE(rc == 0, "prompts/get should succeed");
+    ASSERT_TRUE(resp != NULL, "response should be non-NULL");
+    ASSERT_TRUE(strstr(resp, "\"text\":\"say \\\"hi\\\"\"") != NULL,
+                "quoted text must be escaped without doubling quotes");
+    ASSERT_TRUE(strstr(resp, "\"text\":\"line1\\nline2\"") != NULL,
+                "newlines must be escaped");
+    ASSERT_TRUE(strstr(resp, "\"text\":\"\"") == NULL, "text must not be empty");
+    ASSERT_TRUE(strstr(resp, "\"\"") == NULL, "fields must not be double quoted");
+    ASSERT_TRUE(json_ok(resp), "response must be valid JSON");
+
+    free(resp);
+    mcp_v1_context_destroy(ctx);
+    PASS();
+}
+
 int main(void)
 {
     printf("=== MCP v1.0 JSON encoding tests ===\n");
 
     test_tools_call_large_escaped();
     test_tools_call_missing_escaped();
+    test_prompts_get_escaped();
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;
