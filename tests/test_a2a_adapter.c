@@ -220,7 +220,7 @@ static void test_register_duplicate_agent(void)
     PASS();
 }
 
-static int lifecycle_task_handler(a2a_v03_context_t *ctx, const a2a_task_t *task,
+static int test_task_handler(a2a_v03_context_t *ctx, const a2a_task_t *task,
                                   a2a_task_state_t *new_state, char **output_json, void *user_data)
 {
     (void)ctx;
@@ -243,7 +243,7 @@ static void test_task_lifecycle(void)
     card.name = "Worker";
     card.capabilities = A2A_CAP_TASK_EXECUTION;
     a2a_v03_register_agent(ctx, &card);
-    ASSERT_TRUE(a2a_v03_set_task_handler(ctx, lifecycle_task_handler, NULL) == 0,
+    ASSERT_TRUE(a2a_v03_set_task_handler(ctx, test_task_handler, NULL) == 0,
                 "register task handler should succeed");
 
     a2a_task_t *task = NULL;
