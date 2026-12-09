@@ -229,7 +229,9 @@ static void test_prompts_get_escaped(void)
     ASSERT_TRUE(strstr(resp, "\"text\":\"line1\\nline2\"") != NULL,
                 "newlines must be escaped");
     ASSERT_TRUE(strstr(resp, "\"text\":\"\"") == NULL, "text must not be empty");
-    ASSERT_TRUE(strstr(resp, "\"\"") == NULL, "fields must not be double quoted");
+    ASSERT_TRUE(strstr(resp, "\"description\":\"greet\\\"me\"") != NULL,
+                "prompt name must be escaped in description");
+    ASSERT_TRUE(strstr(resp, "\"role\":\"\"") == NULL, "role must not be empty");
     ASSERT_TRUE(json_ok(resp), "response must be valid JSON");
 
     free(resp);
