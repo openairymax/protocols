@@ -46,6 +46,41 @@ typedef struct {
 } a2a_stats_internal_t;
 
 /* ============================================================================
+ * Task accounting
+ * ============================================================================ */
+
+/* 活跃态判定：仅这三个态计为在途，其余均为终态。 */
+static bool a2a_task_live(a2a_task_state_t st)
+{
+    return st == A2A_TASK_SUBMITTED || st == A2A_TASK_WORKING || st == A2A_TASK_INPUT_REQUIRED;
+}
+
+/* 入账：新任务或在途/终态的首次归集。终态一次性累计端到端委派时延。 */
+static void a2a_stats_admit(struct a2a_v03_adapter_s *a, a2a_task_state_t st, uint64_t ms)
+{
+    if (a2a_task_live(st)) {
+        a->active_task_count++;
+        return;
+    }
+    if (st == A2A_TASK_COMPLETED)
+        a->completed_task_count++;
+    else
+        a->failed_task_count++; /* FAILED / CANCELED / REJECTED 均非成功完成 */
+    a->total_delegation_ms += ms;
+}
+
+/* 迁移：仅允许离开活跃态，终态不可再迁移，避免重复归集。同态迁移幂等。 */
+static void a2a_stats_move(struct a2a_v03_adapter_s *a, a2a_task_state_t old_st,
+                           a2a_task_state_t new_st, uint64_t ms)
+{
+    if (old_st == new_st || !a2a_task_live(old_st))
+        return;
+    if (a->active_task_count > 0)
+        a->active_task_count--;
+    a2a_stats_admit(a, new_st, ms);
+}
+
+/* ============================================================================
  * Consensus
  * ============================================================================ */
 
@@ -85,12 +120,12 @@ int a2a_v03_get_stats(a2a_handle_t handle, a2a_stats_internal_t *out_stats)
     out_stats->completed_tasks = (uint32_t)adapter->completed_task_count;
     out_stats->failed_tasks = (uint32_t)adapter->failed_task_count;
     out_stats->avg_delegation_latency_ms =
-        adapter->total_delegation_ms > 0 && adapter->completed_task_count > 0 ?
-            (float)(adapter->total_delegation_ms / adapter->completed_task_count) :
+        adapter->completed_task_count > 0 ?
+            (float)adapter->total_delegation_ms / (float)adapter->completed_task_count :
             0.0f;
     out_stats->avg_consensus_latency_ms =
-        adapter->total_consensus_ms > 0 && adapter->completed_task_count > 0 ?
-            (float)(adapter->total_consensus_ms / adapter->completed_task_count) :
+        adapter->completed_task_count > 0 ?
+            (float)adapter->total_consensus_ms / (float)adapter->completed_task_count :
             0.0f;
     return 0;
 }
@@ -142,6 +177,7 @@ int a2a_v03_create_task(a2a_v03_context_t *ctx, const char *agent_id, const char
         int hrc =
             adapter->task_handler(ctx, t, &new_state, &output, adapter->task_handler_user_data);
         t->state = new_state;
+        t->updated_at = airy_time_wall_ms();
         if (output) {
             AIRY_FREE(t->output_json);
             t->output_json = output;
@@ -157,6 +193,7 @@ int a2a_v03_create_task(a2a_v03_context_t *ctx, const char *agent_id, const char
 
     adapter->tasks[adapter->task_count] = t;
     adapter->task_count++;
+    a2a_stats_admit(adapter, t->state, t->updated_at - t->created_at);
     *task = t;
     return 0;
 }
@@ -172,6 +209,7 @@ int a2a_v03_update_task(a2a_v03_context_t *ctx, const char *task_id, a2a_task_st
     for (size_t i = 0; i < adapter->task_count; i++) {
         if (strcmp(adapter->tasks[i]->id, task_id) == 0) {
             a2a_task_t *t = adapter->tasks[i];
+            a2a_task_state_t old_state = t->state;
             t->state = new_state;
             if (output_json) {
                 AIRY_FREE(t->output_json);
@@ -179,6 +217,7 @@ int a2a_v03_update_task(a2a_v03_context_t *ctx, const char *task_id, a2a_task_st
             }
             t->progress = progress;
             t->updated_at = airy_time_wall_ms();
+            a2a_stats_move(adapter, old_state, new_state, t->updated_at - t->created_at);
             return 0;
         }
     }
@@ -196,12 +235,16 @@ int a2a_v03_cancel_task(a2a_v03_context_t *ctx, const char *task_id, const char 
 
     for (size_t i = 0; i < adapter->task_count; i++) {
         if (strcmp(adapter->tasks[i]->id, task_id) == 0) {
-            adapter->tasks[i]->state = A2A_TASK_CANCELED;
-            adapter->tasks[i]->updated_at = airy_time_wall_ms();
+            a2a_task_t *t = adapter->tasks[i];
+            a2a_task_state_t old_state = t->state;
+            t->state = A2A_TASK_CANCELED;
+            t->updated_at = airy_time_wall_ms();
             if (reason) {
-                AIRY_FREE(adapter->tasks[i]->error_message);
-                adapter->tasks[i]->error_message = AIRY_STRDUP(reason);
+                AIRY_FREE(t->error_message);
+                t->error_message = AIRY_STRDUP(reason);
             }
+            a2a_stats_move(adapter, old_state, A2A_TASK_CANCELED,
+                           t->updated_at - t->created_at);
             return 0;
         }
     }

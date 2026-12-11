@@ -264,6 +264,48 @@ static void test_task_lifecycle(void)
     PASS();
 }
 
+static void test_task_stats(void)
+{
+    TEST("task stats track active, completed and failed");
+    a2a_v03_config_t cfg = a2a_v03_config_default();
+    a2a_v03_context_t *ctx = a2a_v03_context_create(&cfg);
+    ASSERT_NOT_NULL(ctx, "create should succeed");
+
+    a2a_agent_card_t card = {0};
+    card.id = "stats-worker";
+    card.name = "StatsWorker";
+    card.capabilities = A2A_CAP_TASK_EXECUTION;
+    a2a_v03_register_agent(ctx, &card);
+    ASSERT_TRUE(a2a_v03_set_task_handler(ctx, test_task_handler, NULL) == 0,
+                "handler registration should succeed");
+
+    const protocol_adapter_t *pa = a2a_v03_get_adapter();
+    char buf[256];
+
+    a2a_task_t *t1 = NULL;
+    ASSERT_TRUE(a2a_v03_create_task(ctx, "stats-worker", "job-1", "{}", &t1) == 0,
+                "create task should succeed");
+    ASSERT_TRUE(pa->get_stats(ctx, buf, sizeof(buf)) == 0, "stats should render");
+    ASSERT_TRUE(strstr(buf, "\"active\":1") != NULL, "one task should be active");
+
+    ASSERT_TRUE(a2a_v03_update_task(ctx, t1->id, A2A_TASK_COMPLETED, "{\"ok\":true}", 1.0) == 0,
+                "update to completed should succeed");
+    ASSERT_TRUE(pa->get_stats(ctx, buf, sizeof(buf)) == 0, "stats should render");
+    ASSERT_TRUE(strstr(buf, "\"completed\":1") != NULL, "one task should be completed");
+    ASSERT_TRUE(strstr(buf, "\"active\":0") != NULL, "no task should remain active");
+
+    a2a_task_t *t2 = NULL;
+    ASSERT_TRUE(a2a_v03_create_task(ctx, "stats-worker", "job-2", "{}", &t2) == 0,
+                "create second task should succeed");
+    ASSERT_TRUE(a2a_v03_cancel_task(ctx, t2->id, "abort") == 0, "cancel should succeed");
+    ASSERT_TRUE(pa->get_stats(ctx, buf, sizeof(buf)) == 0, "stats should render");
+    ASSERT_TRUE(strstr(buf, "\"failed\":1") != NULL, "canceled task should count as failed");
+    ASSERT_TRUE(strstr(buf, "\"active\":0") != NULL, "no task should remain active");
+
+    a2a_v03_context_destroy(ctx);
+    PASS();
+}
+
 static void test_get_task_nonexistent(void)
 {
     TEST("get_task with nonexistent ID returns error");
@@ -382,6 +424,7 @@ int main(void)
     test_register_and_unregister_agent();
     test_register_duplicate_agent();
     test_task_lifecycle();
+    test_task_stats();
     test_get_task_nonexistent();
     test_destroy_handlers_null();
 
