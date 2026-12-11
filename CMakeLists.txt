@@ -311,6 +311,16 @@ if(BUILD_TESTS AND NOT WIN32)
         endif()
         add_test(NAME test_mcp_adapter COMMAND test_mcp_adapter)
 
+        # 已通告能力必须可路由：sampling/completion 的 JSON 解码与回包。
+        add_executable(test_mcp_route tests/test_mcp_route.c)
+        target_compile_definitions(test_mcp_route PRIVATE AIRY_COMPLIANCE_IMPL)
+        target_include_directories(test_mcp_route PRIVATE ${PROTOCOL_TEST_INCLUDE_DIRS})
+        target_link_libraries(test_mcp_route PRIVATE airy_protocols airy_common svc_common airy_platform_libs)
+        if(UNIX)
+            target_link_libraries(test_mcp_route PRIVATE pthread)
+        endif()
+        add_test(NAME test_mcp_route COMMAND test_mcp_route)
+
         add_executable(test_mcp_json tests/test_mcp_json.c)
         target_compile_definitions(test_mcp_json PRIVATE AIRY_COMPLIANCE_IMPL)
         target_include_directories(test_mcp_json PRIVATE ${PROTOCOL_TEST_INCLUDE_DIRS})

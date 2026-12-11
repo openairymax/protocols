@@ -112,6 +112,10 @@ static int mcp_v1_dispatch(mcp_v1_context_t *ctx, const char *method, const char
                                          response_json);
     } else if (strcmp(method, "logging/setLogLevel") == 0) {
         return mcp_v1_set_log_level(ctx, mcp_v1_parse_log_level(params_json));
+    } else if (strcmp(method, "sampling/createMessage") == 0) {
+        return mcp_v1_route_sampling(ctx, params_json, response_json);
+    } else if (strcmp(method, "completion/complete") == 0) {
+        return mcp_v1_route_completion(ctx, params_json, response_json);
     } else if (strcmp(method, "initialize") == 0) {
         return mcp_v1_build_initialize_response(ctx, response_json);
     }

@@ -160,4 +160,9 @@ int emit_sse_event(mcp_stream_callback_t callback, void *user_data, const char *
 const char *mcp_type_str(mcp_content_type_t type);
 void mcp_v1_context_clear(mcp_v1_context_t *ctx);
 
+/* sampling/createMessage 与 completion/complete 的 JSON 入口：能力已由
+ * 配置通告，方法必须可路由，不能落成 Method not found。 */
+int mcp_v1_route_sampling(mcp_v1_context_t *ctx, const char *params_json, char **response_json);
+int mcp_v1_route_completion(mcp_v1_context_t *ctx, const char *params_json, char **response_json);
+
 #endif /* MCP_V1_ADAPTER_INTERNAL_H */
