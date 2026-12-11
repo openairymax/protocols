@@ -305,6 +305,35 @@ static void test_capabilities(void)
     ASSERT_TRUE((caps & MCP_CAP_RESOURCES) != 0, "should have resources capability");
     ASSERT_TRUE((caps & MCP_CAP_PROMPTS) != 0, "should have prompts capability");
 
+    /* 适配器 vtable 的能力位此前是常量全集（含 SAMPLING），与配置无关。 */
+    const protocol_adapter_t *adapter = mcp_v1_get_adapter();
+    ASSERT_NOT_NULL(adapter, "adapter should exist");
+    uint32_t vt_caps = adapter->capabilities(ctx);
+    ASSERT_TRUE(vt_caps == cfg.capabilities,
+                "vtable capabilities must mirror the configured set");
+    ASSERT_TRUE((vt_caps & MCP_CAP_SAMPLING) == 0,
+                "sampling must not be advertised without a handler");
+
+    mcp_v1_context_destroy(ctx);
+    PASS();
+}
+
+static void test_initialize_advertises_completion(void)
+{
+    TEST("initialize advertises completion capability");
+    mcp_v1_config_t cfg = mcp_v1_config_default();
+    cfg.capabilities |= MCP_CAP_COMPLETION;
+    mcp_v1_context_t *ctx = mcp_v1_context_create(&cfg);
+    ASSERT_NOT_NULL(ctx, "create should succeed");
+
+    const protocol_adapter_t *adapter = mcp_v1_get_adapter();
+    void *resp = NULL;
+    int rc = adapter->handle_request(
+        ctx, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", &resp);
+    ASSERT_TRUE(rc == 0 && resp != NULL, "initialize should return a response");
+    ASSERT_TRUE(strstr((const char *)resp, "\"completions\":true") != NULL,
+                "completion capability must be advertised");
+    free(resp);
     mcp_v1_context_destroy(ctx);
     PASS();
 }
@@ -435,6 +464,7 @@ int main(void)
     test_resource_lifecycle();
     test_prompt_lifecycle();
     test_capabilities();
+    test_initialize_advertises_completion();
     test_set_log_level();
     test_destroy_handlers_null();
     test_stream_event_init();

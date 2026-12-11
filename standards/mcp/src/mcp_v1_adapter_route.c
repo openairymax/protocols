@@ -59,13 +59,15 @@ static int init_resp_fill(char *buf, size_t buf_len, const mcp_v1_config_t *cfg)
 {
     return snprintf(buf, buf_len,
                     "{\"protocolVersion\":\"%s\",\"capabilities\":{\"tools\":%s,\"resources\":%s,"
-                    "\"prompts\":%s,\"sampling\":%s,\"logging\":%s},\"serverInfo\":{\"name\":\"%"
+                    "\"prompts\":%s,\"sampling\":%s,\"logging\":%s,\"completions\":%s},"
+                    "\"serverInfo\":{\"name\":\"%"
                     "s\",\"version\":\"%s\"}}",
                     MCP_V1_VERSION, (cfg->capabilities & MCP_CAP_TOOLS) ? "true" : "false",
                     (cfg->capabilities & MCP_CAP_RESOURCES) ? "true" : "false",
                     (cfg->capabilities & MCP_CAP_PROMPTS) ? "true" : "false",
                     (cfg->capabilities & MCP_CAP_SAMPLING) ? "true" : "false",
                     (cfg->capabilities & MCP_CAP_LOGGING) ? "true" : "false",
+                    (cfg->capabilities & MCP_CAP_COMPLETION) ? "true" : "false",
                     cfg->server_name ? cfg->server_name : "AgentRT",
                     cfg->server_version ? cfg->server_version : MCP_V1_VERSION);
 }

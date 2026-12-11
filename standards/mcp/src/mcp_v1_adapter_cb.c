@@ -311,9 +311,11 @@ static int mcp_adapter_get_version(void *context, char *buf, size_t max_size)
 
 static uint32_t mcp_adapter_capabilities(void *context)
 {
-    (void)context;
-    return (uint32_t)(MCP_CAP_TOOLS | MCP_CAP_RESOURCES | MCP_CAP_PROMPTS | MCP_CAP_LOGGING |
-                      MCP_CAP_SAMPLING);
+    const mcp_v1_context_t *ctx = (const mcp_v1_context_t *)context;
+    /* 能力位必须反映实际装配的配置：此前固定返回含 SAMPLING 的全集，
+     * 未注册 sampling 处理器的适配器也对外宣告支持，对端据此发来的
+     * 请求只能落空。 */
+    return ctx ? ctx->config.capabilities : 0;
 }
 
 /* P0-01 fix: provide a static default context so mcp_adapter_init(NULL) works.
