@@ -327,9 +327,16 @@ static void test_initialize_advertises_completion(void)
     ASSERT_NOT_NULL(ctx, "create should succeed");
 
     const protocol_adapter_t *adapter = mcp_v1_get_adapter();
+    /* vtable 的 req 是 unified_message_t（见 a2a_d/src/core/service.c 调用点），
+     * 不是原始 JSON 文本。 */
+    char params[] = "{}";
+    unified_message_t msg;
+    memset(&msg, 0, sizeof(msg));
+    snprintf(msg.method, sizeof(msg.method), "%s", "initialize");
+    msg.payload = params;
+    msg.payload_size = strlen(params);
     void *resp = NULL;
-    int rc = adapter->handle_request(
-        ctx, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", &resp);
+    int rc = adapter->handle_request(ctx, &msg, &resp);
     ASSERT_TRUE(rc == 0 && resp != NULL, "initialize should return a response");
     ASSERT_TRUE(strstr((const char *)resp, "\"completions\":true") != NULL,
                 "completion capability must be advertised");
