@@ -281,11 +281,11 @@ static char *sampling_json(const mcp_sampling_result_t *r)
     return list.buf;
 }
 
-int mcp_v1_route_sampling(mcp_v1_context_t *ctx, const char *params_json, char **response_json)
+int mcp_samp_route(mcp_v1_context_t *ctx, const char *params_json, char **response_json)
 {
     if (!ctx || !response_json) {
         airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
-                         "mcp_v1_route_sampling: failed");
+                         "mcp_samp_route: failed");
         return AIRY_ERR_INVALID_PARAM;
     }
     if (!ctx->sampling_handler) {
@@ -332,7 +332,7 @@ static void completion_free(mcp_completion_request_t *req)
     AIRY_MEMSET(req, 0, sizeof(*req));
 }
 
-static void completion_parse(const cJSON *root, mcp_completion_request_t *req)
+static void comp_parse(const cJSON *root, mcp_completion_request_t *req)
 {
     const cJSON *ref = cJSON_GetObjectItem(root, "ref");
     const cJSON *arg = cJSON_GetObjectItem(root, "argument");
@@ -368,11 +368,11 @@ static char *completion_json(const mcp_completion_result_t *r)
     return list.buf;
 }
 
-int mcp_v1_route_completion(mcp_v1_context_t *ctx, const char *params_json, char **response_json)
+int mcp_comp_route(mcp_v1_context_t *ctx, const char *params_json, char **response_json)
 {
     if (!ctx || !response_json) {
         airy_err_push_ex(AIRY_ERR_INVALID_PARAM, __FILE__, __LINE__, __func__,
-                         "mcp_v1_route_completion: failed");
+                         "mcp_comp_route: failed");
         return AIRY_ERR_INVALID_PARAM;
     }
     if (!ctx->completion_handler) {
@@ -387,7 +387,7 @@ int mcp_v1_route_completion(mcp_v1_context_t *ctx, const char *params_json, char
         *response_json = err_json(-32602, "invalid completion params");
         return 0;
     }
-    completion_parse(root, &req);
+    comp_parse(root, &req);
     cJSON_Delete(root);
     if (!req.ref.reference_type || !req.argument_name) {
         completion_free(&req);
