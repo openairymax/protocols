@@ -246,7 +246,7 @@ static int mcp_adapter_receive(void *context, void **data, size_t *size)
 #endif
 }
 
-static int mcp_adapter_receive_adapter(void *context, void **data, size_t *size,
+static int mcp_rx_adapter(void *context, void **data, size_t *size,
                                        uint32_t timeout_ms)
 {
     (void)timeout_ms;
@@ -266,11 +266,11 @@ static int mcp_adapter_get_stats(void *context, char *stats_json, size_t max_siz
     return (written >= 0 && (size_t)written < max_size) ? 0 : -2;
 }
 
-static int mcp_adapter_handle_request(void *context, const void *req, void **resp)
+static int mcp_handle_req(void *context, const void *req, void **resp)
 {
     if (!context || !req || !resp) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_handle_request: failed");
+                         "mcp_handle_req: failed");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -339,8 +339,8 @@ static protocol_adapter_t mcp_v1_adapter_internal = {.type = AIRY_PROTOCOL_MCP,
                                                      .disconnect = mcp_adapter_disconnect,
                                                      .is_connected = mcp_adapter_is_connected,
                                                      .send = mcp_adapter_send,
-                                                     .receive = mcp_adapter_receive_adapter,
-                                                     .handle_request = mcp_adapter_handle_request,
+                                                     .receive = mcp_rx_adapter,
+                                                     .handle_request = mcp_handle_req,
                                                      .get_version = mcp_adapter_get_version,
                                                      .capabilities = mcp_adapter_capabilities,
                                                      .get_stats = mcp_adapter_get_stats,

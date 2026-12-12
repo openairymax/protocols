@@ -107,7 +107,7 @@ int client_rpc_exchange(mcp_client_t *c, const char *method, const char *params_
     return MCP_CLIENT_ERR_NOT_CONNECTED;
 }
 
-static int parse_initialize_response(mcp_client_t *c, const char *resp)
+static int parse_init_resp(mcp_client_t *c, const char *resp)
 {
     CJSON_PARSE_GUARD(root, resp, { return AIRY_ERR_PARSE_ERROR; });
     cJSON *err = cJSON_GetObjectItem(root, "error");
@@ -148,7 +148,7 @@ int client_ensure_initialized(mcp_client_t *c)
     int rc = client_rpc_exchange(c, "initialize", params, true, &resp);
     if (rc != 0)
         return rc;
-    rc = parse_initialize_response(c, resp);
+    rc = parse_init_resp(c, resp);
     AIRY_FREE(resp);
     if (rc != 0)
         return rc;

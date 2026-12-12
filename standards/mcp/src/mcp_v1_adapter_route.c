@@ -8,7 +8,7 @@
 
 #include "mcp_v1_adapter_internal.h"
 
-static void mcp_v1_extract_string_param(const char *params_json, const char *key, char *buf,
+static void mcp_str_param(const char *params_json, const char *key, char *buf,
                                         size_t buf_size)
 {
     if (!params_json)
@@ -72,7 +72,7 @@ static int init_resp_fill(char *buf, size_t buf_len, const mcp_v1_config_t *cfg)
                     cfg->server_version ? cfg->server_version : MCP_V1_VERSION);
 }
 
-static int mcp_v1_build_initialize_response(mcp_v1_context_t *ctx, char **response_json)
+static int mcp_build_init(mcp_v1_context_t *ctx, char **response_json)
 {
     size_t len = (size_t)init_resp_fill(NULL, 0, &ctx->config);
     char *resp = AIRY_MALLOC(len + 1);
@@ -91,14 +91,14 @@ static int mcp_v1_dispatch(mcp_v1_context_t *ctx, const char *method, const char
         return mcp_v1_handle_tools_list(ctx, response_json);
     } else if (strcmp(method, "tools/call") == 0) {
         char tool_name[256] = {0};
-        mcp_v1_extract_string_param(params_json, "name", tool_name, sizeof(tool_name));
+        mcp_str_param(params_json, "name", tool_name, sizeof(tool_name));
         return mcp_v1_handle_tools_call(ctx, tool_name[0] ? tool_name : "unknown", params_json,
                                         response_json);
     } else if (strcmp(method, "resources/list") == 0) {
         return mcp_v1_handle_resources_list(ctx, response_json);
     } else if (strcmp(method, "resources/read") == 0) {
         char resource_uri[512] = {0};
-        mcp_v1_extract_string_param(params_json, "uri", resource_uri, sizeof(resource_uri));
+        mcp_str_param(params_json, "uri", resource_uri, sizeof(resource_uri));
         return mcp_v1_handle_resources_read(ctx, resource_uri[0] ? resource_uri : "unknown",
                                             response_json);
     } else if (strcmp(method, "resources/templates/list") == 0) {
@@ -107,7 +107,7 @@ static int mcp_v1_dispatch(mcp_v1_context_t *ctx, const char *method, const char
         return mcp_v1_handle_prompts_list(ctx, response_json);
     } else if (strcmp(method, "prompts/get") == 0) {
         char prompt_name[256] = {0};
-        mcp_v1_extract_string_param(params_json, "name", prompt_name, sizeof(prompt_name));
+        mcp_str_param(params_json, "name", prompt_name, sizeof(prompt_name));
         return mcp_v1_handle_prompts_get(ctx, prompt_name[0] ? prompt_name : "unknown", params_json,
                                          response_json);
     } else if (strcmp(method, "logging/setLogLevel") == 0) {
@@ -117,7 +117,7 @@ static int mcp_v1_dispatch(mcp_v1_context_t *ctx, const char *method, const char
     } else if (strcmp(method, "completion/complete") == 0) {
         return mcp_comp_route(ctx, params_json, response_json);
     } else if (strcmp(method, "initialize") == 0) {
-        return mcp_v1_build_initialize_response(ctx, response_json);
+        return mcp_build_init(ctx, response_json);
     }
     *handled = 0;
     return AIRY_ERR_UNKNOWN;
