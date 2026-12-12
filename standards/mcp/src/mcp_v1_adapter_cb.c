@@ -8,12 +8,12 @@
 
 #include "mcp_v1_adapter_internal.h"
 
-static int mcp_adapter_init(void *context)
+static int mcp_init(void *context)
 {
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
     if (!ctx) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_init: failed");
+                         "mcp_init: failed");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_config_t config = mcp_v1_config_default();
@@ -28,7 +28,7 @@ static int mcp_adapter_init(void *context)
     return 0;
 }
 
-static int mcp_adapter_destroy(void *context)
+static int mcp_destroy(void *context)
 {
     if (!context)
         return 0;
@@ -45,11 +45,11 @@ static int mcp_adapter_destroy(void *context)
     return 0;
 }
 
-static int mcp_adapter_encode(void *context, const void *msg, void **encoded, size_t *size)
+static int mcp_encode(void *context, const void *msg, void **encoded, size_t *size)
 {
     if (!context || !msg || !encoded || !size) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_encode: failed");
+                         "mcp_encode: failed");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -70,11 +70,11 @@ static int mcp_adapter_encode(void *context, const void *msg, void **encoded, si
     return 0;
 }
 
-static int mcp_adapter_decode(void *context, const void *data, size_t data_size, void *out_msg)
+static int mcp_decode(void *context, const void *data, size_t data_size, void *out_msg)
 {
     if (!context || !data || !out_msg) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_decode: failed");
+                         "mcp_decode: failed");
         return AIRY_ERR_UNKNOWN;
     }
     if (data_size == 0) {
@@ -137,11 +137,11 @@ static int mcp_adapter_decode(void *context, const void *data, size_t data_size,
     return result;
 }
 
-static int mcp_adapter_connect(void *context, const char *address)
+static int mcp_connect(void *context, const char *address)
 {
     if (!context) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_connect: IO error");
+                         "mcp_connect: IO error");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -170,11 +170,11 @@ static int mcp_adapter_connect(void *context, const char *address)
     return 0;
 }
 
-static int mcp_adapter_disconnect(void *context)
+static int mcp_disconn(void *context)
 {
     if (!context) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_disconnect: IO error");
+                         "mcp_disconn: IO error");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -185,7 +185,7 @@ static int mcp_adapter_disconnect(void *context)
     return 0;
 }
 
-static int mcp_adapter_is_connected(void *context)
+static int mcp_is_conn(void *context)
 {
     if (!context)
         return 0;
@@ -198,11 +198,11 @@ static int mcp_adapter_is_connected(void *context)
     return (ctx->tool_count > 0 || ctx->resource_count > 0) ? 1 : 0;
 }
 
-static int mcp_adapter_send(void *context, const void *data, size_t size)
+static int mcp_send(void *context, const void *data, size_t size)
 {
     if (!context || !data) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_send: IO error");
+                         "mcp_send: IO error");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -220,11 +220,11 @@ static int mcp_adapter_send(void *context, const void *data, size_t size)
 #endif
 }
 
-static int mcp_adapter_receive(void *context, void **data, size_t *size)
+static int mcp_recv(void *context, void **data, size_t *size)
 {
     if (!context || !data || !size) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_receive: failed");
+                         "mcp_recv: failed");
         return AIRY_ERR_UNKNOWN;
     }
     mcp_v1_context_t *ctx = (mcp_v1_context_t *)context;
@@ -250,15 +250,15 @@ static int mcp_rx_adapter(void *context, void **data, size_t *size,
                                        uint32_t timeout_ms)
 {
     (void)timeout_ms;
-    return mcp_adapter_receive(context, data, size);
+    return mcp_recv(context, data, size);
 }
 
-static int mcp_adapter_get_stats(void *context, char *stats_json, size_t max_size)
+static int mcp_stats(void *context, char *stats_json, size_t max_size)
 {
     (void)context;
     if (!stats_json || max_size < 64) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_get_stats: failed");
+                         "mcp_stats: failed");
         return AIRY_ERR_UNKNOWN;
     }
     int written = snprintf(stats_json, max_size,
@@ -293,12 +293,12 @@ static int mcp_handle_req(void *context, const void *req, void **resp)
     return result;
 }
 
-static int mcp_adapter_get_version(void *context, char *buf, size_t max_size)
+static int mcp_version(void *context, char *buf, size_t max_size)
 {
     (void)context;
     if (!buf || max_size == 0) {
         airy_err_push_ex(AIRY_ERR_UNKNOWN, __FILE__, __LINE__, __func__,
-                         "mcp_adapter_get_version: failed");
+                         "mcp_version: failed");
         return AIRY_ERR_UNKNOWN;
     }
     size_t len = strlen(MCP_V1_VERSION);
@@ -309,7 +309,7 @@ static int mcp_adapter_get_version(void *context, char *buf, size_t max_size)
     return 0;
 }
 
-static uint32_t mcp_adapter_capabilities(void *context)
+static uint32_t mcp_caps(void *context)
 {
     const mcp_v1_context_t *ctx = (const mcp_v1_context_t *)context;
     /* 能力位必须反映实际装配的配置：此前固定返回含 SAMPLING 的全集，
@@ -318,7 +318,7 @@ static uint32_t mcp_adapter_capabilities(void *context)
     return ctx ? ctx->config.capabilities : 0;
 }
 
-/* P0-01 fix: provide a static default context so mcp_adapter_init(NULL) works.
+/* P0-01 fix: provide a static default context so mcp_init(NULL) works.
   * gateway_d/src/main.c:227 calls mcp_adapter->init(mcp_adapter->context);
   * a NULL context made init return AIRY_ERR_UNKNOWN, printing a daemon-startup
   * warning. This static default lets init complete (init creates a new context
@@ -331,19 +331,19 @@ static protocol_adapter_t mcp_v1_adapter_internal = {.type = AIRY_PROTOCOL_MCP,
                                                      .version = MCP_V1_VERSION,
                                                      .description =
                                                          "Model Context Protocol v1.0 adapter",
-                                                     .init = mcp_adapter_init,
-                                                     .destroy = mcp_adapter_destroy,
-                                                     .encode = mcp_adapter_encode,
-                                                     .decode = mcp_adapter_decode,
-                                                     .connect = mcp_adapter_connect,
-                                                     .disconnect = mcp_adapter_disconnect,
-                                                     .is_connected = mcp_adapter_is_connected,
-                                                     .send = mcp_adapter_send,
+                                                     .init = mcp_init,
+                                                     .destroy = mcp_destroy,
+                                                     .encode = mcp_encode,
+                                                     .decode = mcp_decode,
+                                                     .connect = mcp_connect,
+                                                     .disconnect = mcp_disconn,
+                                                     .is_connected = mcp_is_conn,
+                                                     .send = mcp_send,
                                                      .receive = mcp_rx_adapter,
                                                      .handle_request = mcp_handle_req,
-                                                     .get_version = mcp_adapter_get_version,
-                                                     .capabilities = mcp_adapter_capabilities,
-                                                     .get_stats = mcp_adapter_get_stats,
+                                                     .get_version = mcp_version,
+                                                     .capabilities = mcp_caps,
+                                                     .get_stats = mcp_stats,
                                                      .context = &s_mcp_default_context,
                                                      .user_data = NULL};
 
