@@ -63,7 +63,7 @@ static proto_builtin_def_t g_catalog_defs[] = {
 };
 
 /* 厂商清单能力位 → 统一协议能力位。 */
-static uint32_t catalog_vendor_caps_to_proto(uint32_t caps)
+static uint32_t vendor_caps_map(uint32_t caps)
 {
     uint32_t out = 0;
 
@@ -87,7 +87,7 @@ static uint32_t catalog_vendor_caps_to_proto(uint32_t caps)
 }
 
 /* 把运行期加载的厂商清单并入装配数据（版本/能力），清单缺失时保持内置值。 */
-static void catalog_apply_vendor_policies(void)
+static void apply_policies(void)
 {
     static int loaded;
 
@@ -103,13 +103,13 @@ static void catalog_apply_vendor_policies(void)
             continue;
         if (vp->protocol_version[0])
             g_catalog_defs[i].version = vp->protocol_version;
-        g_catalog_defs[i].capabilities |= catalog_vendor_caps_to_proto(vp->capabilities);
+        g_catalog_defs[i].capabilities |= vendor_caps_map(vp->capabilities);
     }
 }
 
 const proto_builtin_def_t *proto_catalog_defs(size_t *out_count)
 {
-    catalog_apply_vendor_policies();
+    apply_policies();
     for (size_t i = 0; i < AIRY_ARRAY_SIZE(g_catalog_defs); i++) {
         const protocol_adapter_t *adapter = catalog_adapter_of(g_catalog_defs[i].type);
         g_catalog_defs[i].adapter = adapter;

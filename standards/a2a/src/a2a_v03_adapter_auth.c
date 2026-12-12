@@ -217,7 +217,7 @@ typedef struct {
 
 static a2a_auth_state_t g_a2a_auth = {0};
 
-static void a2a_generate_token_string(char *token_buf, size_t buf_size, const char *agent_id,
+static void a2a_gen_token(char *token_buf, size_t buf_size, const char *agent_id,
                                       uint64_t timestamp)
 {
     /* HMAC-SHA256-based pseudo-random token: token = hex(HMAC(secret, agent_id|timestamp)).
@@ -375,7 +375,7 @@ int a2a_v03_authenticate(a2a_v03_context_t *ctx, const char *agent_id, const cha
     tok->permissions = 0xFFFFFFFF;
     tok->valid = true;
 
-    a2a_generate_token_string(tok->token, sizeof(tok->token), agent_id, now);
+    a2a_gen_token(tok->token, sizeof(tok->token), agent_id, now);
 
     *out_token = tok;
     return 0;
