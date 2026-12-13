@@ -72,6 +72,29 @@ struct a2a_v03_adapter_s {
     uint64_t messages_received;
 };
 
+/* 任务生命周期统计快照（SSoT）：计数与累计时延只在 task 域维护、只经本
+ * 接口取出。适配器 get_stats 回调与 route 的 count/stats 动作键名各自遵循
+ * 既有契约，但数值不得自行复算——两处都从这里取，避免分母口径分叉。 */
+typedef struct {
+    size_t agents;
+    size_t tasks;
+    size_t active;
+    size_t completed;
+    size_t failed;
+    uint64_t delegation_ms;
+    uint64_t consensus_ms;
+} a2a_metrics_t;
+
+void a2a_v03_metrics(a2a_v03_context_t *ctx, a2a_metrics_t *out);
+
+/* 平均时长：分母为全部终态任务（完成 + 失败），与累计时延的入账口径一致。
+ * 只按完成数作分母会把失败任务的时延摊到成功样本上，得到偏大的均值。 */
+static inline double a2a_metrics_avg_ms(uint64_t sum, const a2a_metrics_t *m)
+{
+    size_t done = m->completed + m->failed;
+    return done > 0 ? (double)sum / (double)done : 0.0;
+}
+
 /* Readiness mechanism (SSoT): every domain entry point funnels its
  * "adapter must be initialized" guard through here, so the error code, the
  * message text and the push site stay single-sourced. Callers forward their

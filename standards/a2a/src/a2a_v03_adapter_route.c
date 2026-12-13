@@ -412,12 +412,24 @@ static int a2a_route_send(a2a_v03_context_t *ctx, const char *params_json, char 
 
 static int a2a_route_stats(a2a_v03_context_t *ctx, char **response_json, int with_caps)
 {
+    a2a_metrics_t m;
+    a2a_v03_metrics(ctx, &m);
+
     cJSON *result = cJSON_CreateObject();
     if (!result)
         return AIRY_ERR_OUT_OF_MEMORY;
 
-    cJSON_AddNumberToObject(result, "agent_count", (double)a2a_v03_get_agent_count(ctx));
-    cJSON_AddNumberToObject(result, "task_count", (double)a2a_v03_get_task_count(ctx));
+    cJSON_AddNumberToObject(result, "agent_count", (double)m.agents);
+    cJSON_AddNumberToObject(result, "task_count", (double)m.tasks);
+    /* 生命周期四项与适配器 get_stats 回调同源（a2a_v03_metrics），键名沿用
+     * 各自契约：本动作面向守护进程统计面，回调面向协议适配器观测面。 */
+    cJSON_AddNumberToObject(result, "active", (double)m.active);
+    cJSON_AddNumberToObject(result, "completed", (double)m.completed);
+    cJSON_AddNumberToObject(result, "failed", (double)m.failed);
+    cJSON_AddNumberToObject(result, "avg_delegation_ms",
+                            a2a_metrics_avg_ms(m.delegation_ms, &m));
+    cJSON_AddNumberToObject(result, "avg_consensus_ms",
+                            a2a_metrics_avg_ms(m.consensus_ms, &m));
     if (with_caps)
         cJSON_AddNumberToObject(result, "capabilities", (double)a2a_v03_get_capabilities(ctx));
 

@@ -34,16 +34,6 @@ typedef struct {
     bool consensus_reached;
     int consensus_type;
 } a2a_consensus_result_internal_t;
-typedef struct {
-    uint32_t total_tasks;
-    uint32_t active;
-    uint32_t active_tasks;
-    uint32_t completed_tasks;
-    uint32_t failed_tasks;
-    double avg_delegation_latency_ms;
-    double avg_consensus_latency_ms;
-    uint32_t registered_agents;
-} a2a_stats_internal_t;
 
 /* ============================================================================
  * Task accounting
@@ -107,27 +97,21 @@ int a2a_v03_achieve_consensus(a2a_handle_t handle, const a2a_consensus_request_i
  * Statistics & Cleanup
  * ============================================================================ */
 
-int a2a_v03_get_stats(a2a_handle_t handle, a2a_stats_internal_t *out_stats)
+void a2a_v03_metrics(a2a_v03_context_t *ctx, a2a_metrics_t *out)
 {
-    A2A_REQ(handle && out_stats, AIRY_ERR_UNKNOWN, "a2a_v03_get_stats: failed");
-    struct a2a_v03_adapter_s *adapter = (struct a2a_v03_adapter_s *)handle;
-    if (!a2a_v03_ctx_ready(adapter, __func__, __FILE__, __LINE__))
-        return AIRY_ERR_STATE_ERROR;
-
-    AIRY_MEMSET(out_stats, 0, sizeof(*out_stats));
-    out_stats->registered_agents = (uint32_t)adapter->agent_count;
-    out_stats->active_tasks = (uint32_t)adapter->active_task_count;
-    out_stats->completed_tasks = (uint32_t)adapter->completed_task_count;
-    out_stats->failed_tasks = (uint32_t)adapter->failed_task_count;
-    out_stats->avg_delegation_latency_ms =
-        adapter->completed_task_count > 0 ?
-            (float)adapter->total_delegation_ms / (float)adapter->completed_task_count :
-            0.0f;
-    out_stats->avg_consensus_latency_ms =
-        adapter->completed_task_count > 0 ?
-            (float)adapter->total_consensus_ms / (float)adapter->completed_task_count :
-            0.0f;
-    return 0;
+    if (!out)
+        return;
+    AIRY_MEMSET(out, 0, sizeof(*out));
+    if (!ctx)
+        return;
+    struct a2a_v03_adapter_s *adapter = (struct a2a_v03_adapter_s *)ctx;
+    out->agents = adapter->agent_count;
+    out->tasks = adapter->task_count;
+    out->active = adapter->active_task_count;
+    out->completed = adapter->completed_task_count;
+    out->failed = adapter->failed_task_count;
+    out->delegation_ms = adapter->total_delegation_ms;
+    out->consensus_ms = adapter->total_consensus_ms;
 }
 
 int a2a_v03_create_task(a2a_v03_context_t *ctx, const char *agent_id, const char *description,

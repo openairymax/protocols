@@ -411,15 +411,12 @@ int a2a_adapter_get_stats_cb(void *c, char *b, size_t s)
                          "a2a_adapter_get_stats_cb: failed");
         return AIRY_ERR_UNKNOWN;
     }
-    struct a2a_v03_adapter_s *a = (struct a2a_v03_adapter_s *)c;
-    double avg_delegation =
-        a->completed_task_count > 0 ?
-            (double)a->total_delegation_ms / (double)a->completed_task_count :
-            0.0;
+    a2a_metrics_t m;
+    a2a_v03_metrics(c, &m);
     snprintf(b, s,
              "{\"agents\":%zu,\"tasks\":%zu,\"active\":%zu,\"completed\":%zu,"
              "\"failed\":%zu,\"avg_delegation_ms\":%.3f}",
-             a->agent_count, a->task_count, a->active_task_count, a->completed_task_count,
-             a->failed_task_count, avg_delegation);
+             m.agents, m.tasks, m.active, m.completed, m.failed,
+             a2a_metrics_avg_ms(m.delegation_ms, &m));
     return 0;
 }
