@@ -90,6 +90,8 @@ set(PROTOCOLS_STANDARDS_SOURCES
     standards/a2a/src/a2a_v03_adapter_cb.c
     standards/a2a/src/a2a_v03_adapter_msg.c
     standards/a2a/src/a2a_v03_adapter_route.c
+    # 结果形态投影（G24 拆分：路由随方法集变化，本域随字段集变化）
+    standards/a2a/src/a2a_v03_wire.c
     standards/a2a/src/a2a_v03_adapter_task.c
     # 标准层适配器提供商表：把协议类型绑定到随核发布的标准适配器，经
     # proto_std_providers() 供装配层查询（机制与策略分离接缝）。

@@ -12,6 +12,7 @@
  */
 
 #include "a2a_v03_adapter_internal.h"
+#include "a2a_v03_wire.h"
 
 #include "airy_memory.h"
 #include "error.h"
@@ -24,116 +25,6 @@
 #include "logging.h"
 
 typedef int (*a2a_route_fn)(a2a_v03_context_t *ctx, const char *params_json, char **response_json);
-
-static void a2a_add_str(cJSON *obj, const char *key, const char *val)
-{
-    if (val)
-        cJSON_AddStringToObject(obj, key, val);
-    else
-        cJSON_AddNullToObject(obj, key);
-}
-
-static cJSON *a2a_card_json(const a2a_agent_card_t *card)
-{
-    if (!card)
-        return NULL;
-
-    cJSON *obj = cJSON_CreateObject();
-    if (!obj)
-        return NULL;
-
-    a2a_add_str(obj, "id", card->id);
-    a2a_add_str(obj, "name", card->name);
-    a2a_add_str(obj, "description", card->description);
-    a2a_add_str(obj, "url", card->url);
-    a2a_add_str(obj, "version", card->version);
-    cJSON_AddNumberToObject(obj, "protocol_version", (double)card->protocol_version);
-    cJSON_AddNumberToObject(obj, "capabilities", (double)(int)card->capabilities);
-    cJSON_AddBoolToObject(obj, "available", card->available);
-
-    return obj;
-}
-
-static cJSON *a2a_task_json(const a2a_task_t *task)
-{
-    if (!task)
-        return NULL;
-
-    cJSON *obj = cJSON_CreateObject();
-    if (!obj)
-        return NULL;
-
-    a2a_add_str(obj, "id", task->id);
-    a2a_add_str(obj, "session_id", task->session_id);
-    a2a_add_str(obj, "agent_id", task->agent_id);
-    cJSON_AddNumberToObject(obj, "state", (double)task->state);
-    a2a_add_str(obj, "description", task->description);
-    a2a_add_str(obj, "input_json", task->input_json);
-    a2a_add_str(obj, "output_json", task->output_json);
-    cJSON_AddNumberToObject(obj, "progress", task->progress);
-    cJSON_AddNumberToObject(obj, "created_at", (double)task->created_at);
-    cJSON_AddNumberToObject(obj, "updated_at", (double)task->updated_at);
-    a2a_add_str(obj, "error_message", task->error_message);
-
-    return obj;
-}
-
-static cJSON *a2a_msg_json(const a2a_message_t *msg)
-{
-    if (!msg)
-        return NULL;
-
-    cJSON *obj = cJSON_CreateObject();
-    if (!obj)
-        return NULL;
-
-    a2a_add_str(obj, "role", msg->role);
-    cJSON_AddNumberToObject(obj, "type", (double)msg->type);
-    a2a_add_str(obj, "content_json", msg->content_json);
-    a2a_add_str(obj, "mime_type", msg->mime_type);
-
-    return obj;
-}
-
-static int a2a_json_out(cJSON *obj, char **response_json)
-{
-    char *str = cJSON_PrintUnformatted(obj);
-    cJSON_Delete(obj);
-    if (!str)
-        return AIRY_ERR_OUT_OF_MEMORY;
-
-    *response_json = AIRY_STRDUP(str);
-    AIRY_FREE(str);
-    return *response_json ? AIRY_SUCCESS : AIRY_ERR_OUT_OF_MEMORY;
-}
-
-static int a2a_obj_out(cJSON *obj, const char *key, char **response_json)
-{
-    if (!obj)
-        return AIRY_ERR_OUT_OF_MEMORY;
-
-    cJSON *result = cJSON_CreateObject();
-    if (!result) {
-        cJSON_Delete(obj);
-        return AIRY_ERR_OUT_OF_MEMORY;
-    }
-
-    cJSON_AddItemToObject(result, key, obj);
-    return a2a_json_out(result, response_json);
-}
-
-static void a2a_cards_free(a2a_agent_card_t **results, size_t count)
-{
-    if (!results)
-        return;
-    for (size_t i = 0; i < count; i++) {
-        if (results[i]) {
-            a2a_agent_card_destroy(results[i]);
-            AIRY_FREE(results[i]);
-        }
-    }
-    AIRY_FREE(results);
-}
 
 static int a2a_route_reg(a2a_v03_context_t *ctx, const char *params_json, char **response_json)
 {
@@ -176,7 +67,7 @@ static int a2a_route_reg(a2a_v03_context_t *ctx, const char *params_json, char *
         }
         cJSON_AddBoolToObject(result, "registered", true);
         cJSON_AddStringToObject(result, "agent_id", id->valuestring);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -200,7 +91,7 @@ static int a2a_route_unreg(a2a_v03_context_t *ctx, const char *params_json, char
             break;
         }
         cJSON_AddBoolToObject(result, "unregistered", true);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -224,16 +115,16 @@ static int a2a_route_disc(a2a_v03_context_t *ctx, const char *params_json, char 
 
         cJSON *arr = cJSON_CreateArray();
         if (!arr) {
-            a2a_cards_free(results, count);
+            a2a_wire_free(results, count);
             rc = AIRY_ERR_OUT_OF_MEMORY;
             break;
         }
         for (size_t i = 0; i < count; i++) {
-            cJSON *item = a2a_card_json(results[i]);
+            cJSON *item = a2a_wire_card(results[i]);
             if (item)
                 cJSON_AddItemToArray(arr, item);
         }
-        a2a_cards_free(results, count);
+        a2a_wire_free(results, count);
 
         cJSON *result = cJSON_CreateObject();
         if (!result) {
@@ -243,7 +134,7 @@ static int a2a_route_disc(a2a_v03_context_t *ctx, const char *params_json, char 
         }
         cJSON_AddItemToObject(result, "agents", arr);
         cJSON_AddNumberToObject(result, "count", (double)count);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -269,7 +160,7 @@ static int a2a_route_new(a2a_v03_context_t *ctx, const char *params_json, char *
         if (rc != AIRY_SUCCESS || !task)
             break;
 
-        rc = a2a_obj_out(a2a_task_json(task), "task", response_json);
+        rc = a2a_wire_obj(a2a_wire_task(task), "task", response_json);
     } while (0);
     return rc;
 }
@@ -302,7 +193,7 @@ static int a2a_route_upd(a2a_v03_context_t *ctx, const char *params_json, char *
             break;
         }
         cJSON_AddBoolToObject(result, "updated", true);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -329,7 +220,7 @@ static int a2a_route_cncl(a2a_v03_context_t *ctx, const char *params_json, char 
             break;
         }
         cJSON_AddBoolToObject(result, "canceled", true);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -348,7 +239,7 @@ static int a2a_route_get(a2a_v03_context_t *ctx, const char *params_json, char *
         if (rc != AIRY_SUCCESS || !task)
             break;
 
-        rc = a2a_obj_out(a2a_task_json(task), "task", response_json);
+        rc = a2a_wire_obj(a2a_wire_task(task), "task", response_json);
     } while (0);
     return rc;
 }
@@ -391,7 +282,7 @@ static int a2a_route_send(a2a_v03_context_t *ctx, const char *params_json, char 
             break;
         }
         for (size_t i = 0; i < response_count; i++) {
-            cJSON *item = a2a_msg_json(&response[i]);
+            cJSON *item = a2a_wire_msg(&response[i]);
             if (item)
                 cJSON_AddItemToArray(arr, item);
         }
@@ -405,7 +296,7 @@ static int a2a_route_send(a2a_v03_context_t *ctx, const char *params_json, char 
         }
         cJSON_AddItemToObject(result, "responses", arr);
         cJSON_AddNumberToObject(result, "count", (double)response_count);
-        rc = a2a_json_out(result, response_json);
+        rc = a2a_wire_out(result, response_json);
     } while (0);
     return rc;
 }
@@ -433,7 +324,7 @@ static int a2a_route_stats(a2a_v03_context_t *ctx, char **response_json, int wit
     if (with_caps)
         cJSON_AddNumberToObject(result, "capabilities", (double)a2a_v03_get_capabilities(ctx));
 
-    return a2a_json_out(result, response_json);
+    return a2a_wire_out(result, response_json);
 }
 
 static int a2a_route_cnt(a2a_v03_context_t *ctx, const char *params_json, char **response_json)
@@ -463,7 +354,7 @@ static int a2a_route_card(a2a_v03_context_t *ctx, const char *params_json, char 
             break;
         }
 
-        rc = a2a_obj_out(a2a_card_json(card), "agent", response_json);
+        rc = a2a_wire_obj(a2a_wire_card(card), "agent", response_json);
     } while (0);
     return rc;
 }
