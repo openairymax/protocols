@@ -64,6 +64,8 @@ set(PROTOCOLS_INCLUDE_DIRS
 # ============================================================
 set(PROTOCOLS_COMMON_SOURCES
     common/src/unified_protocol.c
+    # 消息对象侧面（释放/JSON 编码/名字解析）与协议栈生命周期分离
+    common/src/unified_message.c
     common/src/unified_decode.c
     common/src/protocols_impl.c
     common/src/proto_http.c
