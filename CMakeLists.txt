@@ -80,6 +80,7 @@ set(PROTOCOLS_CORE_SOURCES
     core/router/src/protocol_detect.c
     core/transformers/src/protocol_transformers.c
     core/registry/src/protocol_registry.c
+    core/registry/src/protocol_registry_query.c
 )
 
 # ============================================================
