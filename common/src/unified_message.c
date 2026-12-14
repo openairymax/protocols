@@ -15,12 +15,12 @@
 #include "unified_protocol.h"
 
 #include "airy_memory.h"
+#include "compat.h"
 #include "error.h"
 
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
 
 void unified_message_destroy(unified_message_t *message)
 {
