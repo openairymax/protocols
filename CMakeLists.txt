@@ -102,6 +102,7 @@ set(PROTOCOLS_STANDARDS_SOURCES
 if(PROTOCOLS_ENABLE_MCP)
     list(APPEND PROTOCOLS_STANDARDS_SOURCES
         standards/mcp/src/mcp_v1_adapter.c
+        standards/mcp/src/mcp_v1_adapter_registry.c
         standards/mcp/src/mcp_v1_adapter_cb.c
         standards/mcp/src/mcp_v1_adapter_prompt.c
         standards/mcp/src/mcp_v1_adapter_resource.c
