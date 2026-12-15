@@ -142,4 +142,10 @@ int a2a_adapter_get_version_cb(void *c, char *b, size_t s);
 uint32_t a2a_adapter_capabilities_cb(void *c);
 int a2a_adapter_get_stats_cb(void *c, char *b, size_t s);
 
+/* A2A v0.3 认证加密原语（a2a_v03_crypto.c），供 auth 域复用。 */
+void a2a_hex_encode(const uint8_t *data, size_t len, char *out, size_t out_size);
+void a2a_hmac_sha256(const void *key, size_t key_len, const void *msg, size_t msg_len, uint8_t *out);
+int a2a_const_time_eq(const uint8_t *a, const uint8_t *b, size_t len);
+uint32_t a2a_simple_hash(const char *data, size_t len);
+
 #endif /* A2A_V03_ADAPTER_INTERNAL_H */
