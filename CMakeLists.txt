@@ -128,7 +128,8 @@ if(PROTOCOLS_ENABLE_MCP)
     endif()
     if(PROTOCOLS_ENABLE_MCP_TRANSPORT)
         list(APPEND PROTOCOLS_STANDARDS_SOURCES
-            standards/mcp/src/mcp_transport.c)
+            standards/mcp/src/mcp_transport.c
+            standards/mcp/src/mcp_transport_posix.c)
     endif()
 endif()
 
